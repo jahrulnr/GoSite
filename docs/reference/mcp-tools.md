@@ -1,141 +1,72 @@
-# MCP tools & `gosite/mcp` plugin
+# MCP tools
 
-MCP tool registry, scope mapping, and official catalog plugin manifest.
+What an agent gets from `gosite mcp` and from `/mcp`. Setup: [mcp-operator.md](../guides/mcp-operator.md).
 
-**Status:** Design — P6b (tools); introspection API in P6-host-auth
+**Code:** `internal/mcpserver` · **Protocol:** 2024-11-05 to 2026-07-28, official Go SDK
 
-**Operator setup:** [mcp-operator.md](../guides/mcp-operator.md) · **Tokens:** [integration-tokens.md](./integration-tokens.md) · **Scopes:** [plugin-permissions.md](./plugin-permissions.md)
+## Reading
 
-## Architecture
+| Tool | Answers | Scope |
+|---|---|---|
+| `server_overview` | Is everything OK? Problems grouped by cause, resources, what this connection may do | `websites:read`; resources need `system:read` |
+| `list_sites` | Which websites are there, which certificates expire within N days | `websites:read` |
+| `get_site` | One website, on request with its config and history | `websites:read` |
+| `diagnose_site` | Why does this website fail? | `websites:read`; recent errors need `logs:read`, container state needs `docker:read` |
+| `search_logs` | Which pages, clients, or messages, listed or counted | `logs:read` |
+| `traffic_summary` | Which website has the most requests or errors | `metrics:read` |
+| `list_containers`, `container_logs` | Docker state and output | `docker:read` |
+| `list_cron_jobs` | Jobs and whether they worked | `cron:read` |
+| `read_guide` | The skill text, for clients without skills | none |
+
+## Changing
+
+| Tool | Does | Scope |
+|---|---|---|
+| `create_site` | Adds a proxy or static website | `websites:write` |
+| `update_site` | Changes upstream, folder, domain, or type; enables or disables | `websites:write` |
+| `edit_site_config` | Replaces exact pieces of the nginx config | `websites:write` and `nginx:manage` |
+| `restore_site_config` | Undoes a change or brings back a deleted website | `websites:write` |
+| `delete_site` | Removes the config, keeps the files | `websites:write` |
+| `issue_certificate` | Runs certbot | `ssl:write` |
+| `reload_nginx` | Tests, then reloads | `nginx:manage` |
+| `restart_container` | Restarts one container, never GoSite itself | `docker:manage` |
+
+An agent sees only the tools its token allows. `gosite mcp` without a token has all reading tools, and the others with `--allow-changes`.
+
+## How a change works
 
 ```mermaid
 sequenceDiagram
-  participant Admin as Admin browser
-  participant Host as gosite :8080
-  participant Agent as AI client
-  participant MCP as gosite-mcp stdio
-
-  Admin->>Host: Install + enable gosite/mcp
-  Admin->>Host: POST integration-tokens + scopes
-  Host-->>Admin: gs_pat once + mcp.json snippet
-  Admin->>Agent: Configure mcp.json
-  Agent->>MCP: spawn stdio
-  MCP->>Host: GET /integration-tokens/self
-  Host-->>MCP: scopes[]
-  MCP-->>Agent: tools/list (subset)
-  loop tool calls
-    MCP->>Host: API + Basic + X-Gosite-Access-Token
-    Host-->>MCP: JSON or 403
-  end
+  participant A as Agent
+  participant G as GoSite
+  A->>G: update_site {site, upstream}
+  G->>G: build the new config, nginx -t on a copy
+  G-->>A: diff + confirm code, nothing changed
+  A->>G: the same call + confirm
+  G->>G: same checks again, code must still fit
+  G->>G: save old version, write, reload, audit log
+  G-->>A: result and how to undo it
 ```
 
-### Runtime split (P6b)
+The code is a hash of the tool, its arguments, and the config before and after. The server remembers nothing between calls.
 
-| Binary | Role |
-|--------|------|
-| `plugin/gosite` | Optional go-plugin hooks (Tier 1 lifecycle) |
-| `plugin/mcp` | MCP stdio entrypoint (`modelcontextprotocol/go-sdk`; P6a pins pre-GA spec, P6b adopts post-GA) |
+## What comes back
 
-**Host access (preferred):** narrow `pluginhostapi` RPC — capability context injected, no HTTP secrets in subprocess.
+- One compact JSON document. Configs, diffs, and output follow as plain text.
+- Lists are paged, at most 100 rows. Text stops at 24 KB, lines at 500 characters. A log search reads the last 8 MB.
+- An error starts with a code such as `NOT_FOUND`, says what is wrong, and names the tool that helps.
+- Secrets are replaced by `[redacted]` in everything. An edit that contains the marker is refused.
+- Answers that quote logs start with a note that the text is data.
+- Each tool carries the hints `readOnlyHint` and `destructiveHint`, which clients use to decide when to ask you.
 
-**Fallback:** loopback HTTP with token from encrypted config or env.
+## The skill
 
-## Scope ↔ tool mapping
+`internal/mcpserver/skill/gosite` is the only copy. It is served through the MCP extension `io.modelcontextprotocol/skills` (`skills/list`, `skills/get`, files with SHA-256 digests), as resources under `skill://gosite/`, by `read_guide`, and by `gosite skill export`. A test checks that it names only tools that exist.
 
-| Scope | MCP tool | OpenAPI area (indicative) |
-|-------|----------|---------------------------|
-| `system:read` | `system` | health, version |
-| `websites:read` | `websites` (read) | list/get sites |
-| `websites:write` | `websites` (mutate) | create/update/delete |
-| `nginx:read` | `nginx` | test config |
-| `nginx:manage` | `nginx` | reload |
-| `docker:read` | `docker` | list, logs |
-| `docker:manage` | `docker` | restart, stop |
-| `cron:read` | `jobs` | list cron jobs |
-| `plugins:read` | `plugins` | list installed meta |
+## HTTP details
 
-**Dynamic `tools/list`:** MCP server registers only tools whose required scope(s) are on the token. The agent must not see tools outside the whitelist.
+`POST /mcp`, stateless streamable HTTP with JSON answers. `Authorization: Bearer gs_pat_...` or `X-Gosite-Access-Token`. The token is checked on every request, so revoking it works at once. Requests from web pages of other origins are refused, bodies stop at 1 MB.
 
-On startup, MCP binary calls `GET /api/v1/integration-tokens/self` with `X-Gosite-Access-Token`, then builds the tool registry. Host remains source of truth on every API call (403 if scope missing after edit).
+## The `gosite/mcp` plugin
 
-### Re-introspect policy (locked)
-
-| Trigger | MCP behavior |
-|---------|--------------|
-| Startup | Introspect once; build tool registry |
-| `tools/list` request | On-demand refresh (no periodic poll) |
-| 403 or 401 from host | Re-introspect + rebuild registry; **retry tool call once only if** the tool is still present in the rebuilt registry — otherwise return scope error immediately (no double 403) |
-| Scope **added** via PATCH | Requires MCP process restart to see new tools (acceptable) |
-| Token **expires** mid-session | Lazy invalidation on first 401 — not a bug; no periodic poll |
-
-## MVP tool catalog
-
-Consolidated tools (Coolify-style), one tool per domain with `action` parameter where needed:
-
-| Tool | Default scope | Mutations |
-|------|---------------|-----------|
-| `system` | `system:read` | None |
-| `websites` | `websites:read` | Requires `websites:write` |
-| `nginx` | `nginx:read` / `nginx:manage` | Test vs reload |
-| `docker` | `docker:manage` | Restart requires same scope |
-| `jobs` | `cron:read` | None in MVP |
-| `plugins` | `plugins:read` | None in MVP |
-
-Mutating tool invocations must fail closed at MCP layer (pre-check scope) and API layer (middleware).
-
-## Official plugin manifest (`gosite/mcp`)
-
-Location: monorepo `plugins/gosite/mcp/` (P6b). Community stdio `@gosite/mcp` in separate repo (P6a).
-
-```json
-{
-  "id": "gosite/mcp",
-  "name": "GoSite MCP",
-  "version": "0.2.0",
-  "tier": 1,
-  "apiVersion": "gosite-plugin/1",
-  "minGoSiteVersion": "1.4.0",
-  "rpcVersion": "1",
-  "capabilities": {
-    "mcpServer": true,
-    "uiSidebar": true,
-    "configSchema": false
-  },
-  "permissions": [
-    "system:read",
-    "websites:read",
-    "websites:write",
-    "nginx:read",
-    "nginx:manage",
-    "docker:read",
-    "docker:manage",
-    "cron:read",
-    "plugins:read"
-  ],
-  "entrypoints": {
-    "validate": { "type": "go-plugin", "command": "plugin/validate" },
-    "runtime":  { "type": "go-plugin", "command": "plugin/gosite" },
-    "mcp":      { "type": "stdio", "command": "plugin/mcp" }
-  },
-  "ui": {
-    "sidebar": [
-      { "label": "MCP Integration", "route": "/plugins/gosite/mcp/integration" }
-    ]
-  }
-}
-```
-
-`entrypoints.mcp` is consumed by docs and optional host launcher; AI clients spawn `plugin/mcp` directly via `mcp.json`.
-
-## P6c — HTTP remote (blocked)
-
-Prerequisites: P6-host-auth + **dedicated listener** + TLS + MCP Origin validation + `PLUGIN_MCP_ALLOWED_HOSTS`.
-
-> **Architecture dependency:** a third listener (separate from `gosite :8080` and nginx `:80/:443`) is a non-trivial change with **no scheduled sequence yet**. P6c is blocked until that architecture sequence exists.
-
-Same `gs_pat_*` model — not cookie session.
-
-## External references
-
-- MCP spec transports: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
-- Go SDK: https://github.com/modelcontextprotocol/go-sdk
+The plugin is the switch for `/mcp` and the page that manages tokens. The server itself is part of GoSite. Disabling the plugin suspends its tokens. Its manifest limits which scopes a token can have; see [plugin-permissions.md](./plugin-permissions.md).

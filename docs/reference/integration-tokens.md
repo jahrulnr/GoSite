@@ -2,11 +2,13 @@
 
 Host-issued scoped tokens for MCP and future tier-0 webhooks. Canonical API contract: `api/openapi.yaml` (paths added in P6-host-auth).
 
-**Status:** Design — not implemented
+**Status:** Implemented
 
 **Auth model:** [plugin-integration-auth.md](../architecture/plugin-integration-auth.md) · **Sequence:** [21-plugin-mcp.md](../sequences/21-plugin-mcp.md)
 
 ## API
+
+A token opens `/mcp` (as `Authorization: Bearer`) and the REST routes its scopes allow (as `X-Gosite-Access-Token`). `/mcp` is outside `/api/v1` and does not ask for basic auth.
 
 Session required for admin CRUD. Access token required for introspection.
 
@@ -82,11 +84,12 @@ Route: `/plugins/gosite/mcp/integration` (host-rendered; data from plugin UI sch
 | **Generate** | Label + expiry; multi-select scopes grouped read / write / manage; default pre-check read-only only |
 | **Edit scopes** | Same picker on existing row; save → PATCH |
 | **Revoke** | Confirm → immediate 401 |
-| **Copy setup** | One-time token + sample `mcp.json` snippet — [mcp-operator.md](../guides/mcp-operator.md) |
+| **Copy setup** | One-time token + ready text per client — [mcp-operator.md](../guides/mcp-operator.md) |
 
 ## Audit events
 
 - `integration_token.created`, `integration_token.scopes_updated`, `integration_token.scopes_truncated`, `integration_token.revoked`
+- Changes made over MCP — action such as `site.update`, user `mcp:LABEL`, token `id` in the metadata
 - `integration_token.used` — token `id` (UUID, not label), route, correlation id, client IP (never the secret). Per-call with **dedup window 60s** per `token_id+route` to limit volume under heavy MCP usage.
 
 Splunk-lite queryable (P6-host-auth H5).

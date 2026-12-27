@@ -43,6 +43,7 @@ docker exec gosite gosite ssl issue shop.example.com
 ```bash
 gosite status                 # versi, status nginx, jumlah site
 gosite doctor                 # config rusak, sertifikat kedaluwarsa, upstream mati, sisa versi lama
+gosite site diagnose shop.example.com --path /cart   # kenapa gagal: config, upstream, sertifikat, satu request
 gosite site show shop.example.com
 gosite site logs shop.example.com --error --lines 50
 ```
@@ -99,6 +100,16 @@ gosite cron run 3
 ```
 
 Jadwal hanya berjalan selama server panel hidup. `cron run` bisa kapan saja.
+
+## Agen AI
+
+```bash
+gosite skill show                          # panduan yang ditulis untuk agen
+gosite skill export | tar -xC ~/.agents/skills
+gosite mcp                                 # perintah yang sama sebagai alat MCP, hanya baca
+```
+
+Agen dengan shell di server ini cukup memakai command line dan skill-nya. Untuk agen tanpa shell, atau yang haknya dibatasi, lihat [mcp-operator_id.md](./mcp-operator_id.md).
 
 ## Siapa yang boleh menjalankan
 

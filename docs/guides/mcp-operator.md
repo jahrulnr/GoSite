@@ -1,100 +1,132 @@
-# MCP operator guide
+# Connect an AI agent (MCP)
 
-How operators connect AI clients (Cursor, Claude Desktop, OpenClaw) to GoSite via the `gosite/mcp` plugin.
+GoSite is an MCP server. An agent such as Claude Code, Cursor, or Codex can find out why a website returns 502, see which certificates expire, search logs, and, if you allow it, add a proxy or undo a change. The tools are listed in [mcp-tools.md](../reference/mcp-tools.md).
 
-**Status:** Design — wave P6
+There are two ways in. Both offer the same tools.
 
-**Prerequisites:** On default GoSite images, `gosite/mcp` is **pre-installed** (built-in, disabled). **Enable** the plugin, then generate a scoped `gs_pat_*` token in the Integration tab.
+| | Over SSH | Over HTTP |
+|---|---|---|
+| Address | `gosite mcp` inside the container | `https://PANEL/mcp` |
+| Access | whoever may run `docker exec` | a token from the panel |
+| Default | read-only | the scopes you tick |
+| Needs | SSH access to the server | the `gosite/mcp` plugin enabled and a certificate that the agent's computer trusts |
+| Fits | your own server, a few agents | several people or agents, limited rights, no SSH |
 
-## Operator flow
+## Over SSH
 
-```text
-0. (automatic) gosite/mcp seeded on init — installed, disabled by default
-1. Enable plugin                   → Integration / MCP tab visible
-2. Generate access token           → label, optional expiry
-3. Select scope whitelist          → subset of manifest permissions
-4. (Later) Edit scope whitelist    → PATCH scopes on existing token
-5. Copy gs_pat_* once              → mcp.json / Cursor MCP settings
-6. AI client spawns MCP stdio      → tools/list = scoped subset only
+Nothing to set up on the server. Use this command as a local (stdio) MCP server:
+
+```bash
+ssh USER@SERVER docker exec -i gosite gosite mcp
 ```
 
-Manual install (upload / GitHub / catalog) is only needed on air-gapped hosts with `PLUGIN_BUNDLED_ENABLED=false` or when upgrading outside the bundled version.
+On the server itself, leave out the `ssh` part. For Claude Code:
 
-```mermaid
-flowchart TD
-  A[Install gosite/mcp] --> B[Ack manifest permissions]
-  B --> C[Enable plugin]
-  C --> D[Integration / MCP tab]
-  D --> E{Token action}
-  E -->|New| F[Generate + pick scopes]
-  E -->|Existing| G[Edit scope whitelist]
-  E -->|Existing| H[Revoke token]
-  F --> I[Show gs_pat once + mcp.json snippet]
-  I --> J[Install MCP in AI client]
-  J --> K[tools/list dynamic]
-  G --> K
+```bash
+claude mcp add gosite -- ssh USER@SERVER docker exec -i gosite gosite mcp
 ```
 
-**Manifest `permissions`** = hard ceiling. Token `scopes[]` ⊆ manifest. Default scope picker pre-checks read-only scopes.
+For Codex, in `~/.codex/config.toml`:
 
-Install plugin in the AI client does **not** auto-register — operator copies config manually (wave 1).
+```toml
+[mcp_servers.gosite]
+command = "ssh"
+args = ["USER@SERVER", "docker", "exec", "-i", "gosite", "gosite", "mcp"]
+```
 
-## MCP client configuration
-
-When `AUTH_ENABLE=true` (Basic Auth required):
+For clients configured with JSON:
 
 ```json
 {
   "mcpServers": {
     "gosite": {
-      "command": "npx",
-      "args": ["-y", "@gosite/mcp"],
-      "env": {
-        "GOSITE_URL": "https://panel.example.com:8080",
-        "GOSITE_BASIC_USER": "admin",
-        "GOSITE_BASIC_PASS": "admin",
-        "GOSITE_ACCESS_TOKEN": "gs_pat_..."
-      }
+      "command": "ssh",
+      "args": ["USER@SERVER", "docker", "exec", "-i", "gosite", "gosite", "mcp"]
     }
   }
 }
 ```
 
-When `AUTH_ENABLE=false` (token only — omit Basic vars):
+SSH must log in with a key, because nobody can type a password there. Add `--allow-changes` at the end to offer the tools that change the server.
+
+## Over HTTP
+
+1. In the panel, open **Plugins** and enable **GoSite MCP**.
+2. Open **MCP Integration** and choose **Generate token**. Pick the scopes. Only reading is ticked at first.
+3. Copy the text for your client. The token is shown once.
+
+What the page gives you, for reference:
+
+```bash
+claude mcp add --transport http gosite https://PANEL/mcp --header "Authorization: Bearer gs_pat_..."
+```
+
+```toml
+# Codex, ~/.codex/config.toml
+[mcp_servers.gosite]
+url = "https://PANEL/mcp"
+http_headers = { Authorization = "Bearer gs_pat_..." }
+```
 
 ```json
 {
   "mcpServers": {
     "gosite": {
-      "command": "npx",
-      "args": ["-y", "@gosite/mcp"],
-      "env": {
-        "GOSITE_URL": "http://panel.example.com:8080",
-        "GOSITE_ACCESS_TOKEN": "gs_pat_..."
-      }
+      "url": "https://PANEL/mcp",
+      "headers": { "Authorization": "Bearer gs_pat_..." }
     }
   }
 }
 ```
 
-| Env | When | Maps to |
-|-----|------|---------|
-| `GOSITE_URL` | Always | Base URL, no trailing slash |
-| `GOSITE_BASIC_USER` / `GOSITE_BASIC_PASS` | `AUTH_ENABLE=true` only | `AUTH_USER` / `AUTH_PASS` |
-| `GOSITE_ACCESS_TOKEN` | Always (prod) | Token from plugin UI |
+The last one is for Cursor (`~/.cursor/mcp.json`). In a Claude Code `.mcp.json`, add `"type": "http"`.
 
-## Troubleshooting
+The panel starts with a self-signed certificate, which agents refuse. Put the panel behind a domain with a real certificate, or use SSH.
 
-| Symptom | Likely cause |
-|---------|----------------|
-| 401 on all tool calls | Token revoked, expired, or plugin disabled (suspended) |
-| 403 on specific tool | Scope not on token; edit whitelist or restart MCP after scope add |
-| Tool visible but 403 | Scope reduced — MCP will re-introspect on 403; restart if stuck |
-| Double 403 | Should not happen — MCP retries only if tool still in registry after re-introspect |
+`/mcp` does not ask for the panel's basic auth (`AUTH_ENABLE`), because that uses the same header as the token. Without a valid token it answers 401.
+
+## The skill
+
+A skill is a short guide that an agent loads when a task matches: which tool answers which question, how changes work, what a 502 can mean. GoSite brings one along, so an agent does not search documentation first.
+
+| Agent | What to do |
+|---|---|
+| Claude Code 2.1.353 or newer, VS Code with Copilot 1.147 or newer | Nothing. They load it from the server and ask you once. |
+| opencode 2.6 or newer, Kiro | Nothing. |
+| Codex, Cursor, others that read skills from files | One command, below. |
+| Agents without skills | Nothing. The `read_guide` tool returns the same text. |
+
+```bash
+mkdir -p ~/.agents/skills
+ssh USER@SERVER docker exec gosite gosite skill export | tar -xC ~/.agents/skills
+```
+
+For Claude Code without MCP, use `~/.claude/skills` instead. Run it again after an update of GoSite.
+
+## Changes and safety
+
+- **Nothing changes on the first call.** A tool that changes something answers with a diff and a code. Only the same call with that code makes the change. If the config changed in between, the code no longer fits.
+- **nginx tests first.** A config it rejects is never used, and the old version is kept. `restore_site_config` brings it back.
+- **Everything is recorded.** Changes appear in the audit log as `mcp` or `mcp:LABEL` of the token.
+- **Secrets stay on the server.** Passwords, tokens, and keys in configs, logs, and cron commands show as `[redacted]`. This works on patterns, so treat it as a safety net.
+- **Logs are written by strangers.** Anyone can put text into your access log by visiting a page. Tools mark such text as data and remove hidden characters, but a model can still be fooled. Use one token for reading logs and another one for changes, and keep your agent's own permission prompt on for tools that change something.
+
+## Command line or MCP?
+
+If the agent has a shell on the server, the [command line](./cli.md) is enough and also covers cron jobs, the global nginx config, and deleting files. MCP helps when there is no shell, when an agent should only read or only do some things, when several people share a server, and for log and traffic questions, which it counts on the server.
+
+## Problems
+
+| What you see | Reason |
+|---|---|
+| 401 | The token is wrong, revoked, or expired, or the plugin is disabled |
+| A tool is missing | Its scope is not on the token. `server_overview` lists what is missing. New scopes such as `logs:read` need plugin version 0.3.0, see [the upgrade note](../operations/upgrade-mcp.md) |
+| Certificate or TLS error | The panel's certificate is self-signed |
+| 403 "cross-origin request" | The request came from a web page. Only programs may connect |
+| `gosite mcp` prints nothing | That is right. It waits for a client on standard input |
 
 ## Related
 
-- [plugin-integration-auth.md](../architecture/plugin-integration-auth.md) — auth layers
-- [integration-tokens.md](../reference/integration-tokens.md) — token API & lifecycle
-- [mcp-tools.md](../reference/mcp-tools.md) — tool catalog & manifest
-- [21-plugin-mcp.md](../sequences/21-plugin-mcp.md) — sequence index
+- [mcp-tools.md](../reference/mcp-tools.md)
+- [integration-tokens.md](../reference/integration-tokens.md)
+- [plugin-integration-auth.md](../architecture/plugin-integration-auth.md)

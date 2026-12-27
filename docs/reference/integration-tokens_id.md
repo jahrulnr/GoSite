@@ -2,9 +2,11 @@
 
 Token scoped dari host untuk MCP. Kontrak API: `api/openapi.yaml` (ditambah di P6-host-auth).
 
-**Status:** Desain — belum diimplementasi
+**Status:** Sudah diimplementasi
 
 **Auth:** [plugin-integration-auth.md](../architecture/plugin-integration-auth.md) · **Sequence:** [21-plugin-mcp.md](../sequences/21-plugin-mcp.md)
+
+Token membuka `/mcp` (sebagai `Authorization: Bearer`) dan route REST sesuai scope-nya (sebagai `X-Gosite-Access-Token`). `/mcp` berada di luar `/api/v1` dan tidak meminta basic auth. Perubahan lewat MCP tercatat di log audit sebagai `mcp:LABEL`.
 
 ## API (ringkas)
 

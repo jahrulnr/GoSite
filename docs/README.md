@@ -35,8 +35,8 @@ Runtime, API, and migration docs for **GoSite** (Go + Preact hosting panel).
 |---------------|-------------|
 | [architecture/](./architecture/) | Runtime overview, domain model, plugin ADR |
 | [reference/](./reference/) | API inventory, [integration tokens](./reference/integration-tokens.md), [MCP tools](./reference/mcp-tools.md) |
-| [operations/](./operations/) | Nginx auto-repair, [upgrade to nginx files as the source](./operations/upgrade-nginx-source.md), [log rotation & SQLite maintenance](./operations/log-rotation.md) |
-| [guides/](./guides/) | [Command line](./guides/cli.md), dev setup, wiki export, localization, [MCP operator](./guides/mcp-operator.md) |
+| [operations/](./operations/) | Nginx auto-repair, [upgrade to nginx files as the source](./operations/upgrade-nginx-source.md), [upgrade to the built-in MCP server](./operations/upgrade-mcp.md), [log rotation & SQLite maintenance](./operations/log-rotation.md) |
+| [guides/](./guides/) | [Command line](./guides/cli.md), dev setup, wiki export, localization, [AI agents (MCP)](./guides/mcp-operator.md) |
 | [sequences/](./sequences/) | Mermaid flow diagrams per feature |
 | [implementation/](./implementation/) | Implementation wave trackers (SA + plugin) |
 | [migration/](./migration/) | BangunSite migration notes |

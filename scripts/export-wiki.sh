@@ -77,6 +77,34 @@ rewrite_links() {
     -e "s|](\\../guides/cli_id\\.md)|](Command-line-id)|g" \
     -e "s|](docs/guides/cli\\.md)|](Command-line${suf})|g" \
     -e "s|](docs/guides/cli_id\\.md)|](Command-line-id)|g" \
+    -e "s|](\\./guides/mcp-operator\\.md)|](AI-agents${suf})|g" \
+    -e "s|](\\./guides/mcp-operator_id\\.md)|](AI-agents-id)|g" \
+    -e "s|](\\../guides/mcp-operator\\.md)|](AI-agents${suf})|g" \
+    -e "s|](\\../guides/mcp-operator_id\\.md)|](AI-agents-id)|g" \
+    -e "s|](docs/guides/mcp-operator\\.md)|](AI-agents${suf})|g" \
+    -e "s|](docs/guides/mcp-operator_id\\.md)|](AI-agents-id)|g" \
+    -e "s|](\\./mcp-operator\\.md)|](AI-agents${suf})|g" \
+    -e "s|](\\./mcp-operator_id\\.md)|](AI-agents-id)|g" \
+    -e "s|](\\./reference/mcp-tools\\.md)|](MCP-tools${suf})|g" \
+    -e "s|](\\./reference/mcp-tools_id\\.md)|](MCP-tools-id)|g" \
+    -e "s|](\\../reference/mcp-tools\\.md)|](MCP-tools${suf})|g" \
+    -e "s|](\\../reference/mcp-tools_id\\.md)|](MCP-tools-id)|g" \
+    -e "s|](docs/reference/mcp-tools\\.md)|](MCP-tools${suf})|g" \
+    -e "s|](docs/reference/mcp-tools_id\\.md)|](MCP-tools-id)|g" \
+    -e "s|](\\./mcp-tools\\.md)|](MCP-tools${suf})|g" \
+    -e "s|](\\./mcp-tools_id\\.md)|](MCP-tools-id)|g" \
+    -e "s|](\\./operations/upgrade-mcp\\.md)|](Upgrade-MCP${suf})|g" \
+    -e "s|](\\./operations/upgrade-mcp_id\\.md)|](Upgrade-MCP-id)|g" \
+    -e "s|](\\../operations/upgrade-mcp\\.md)|](Upgrade-MCP${suf})|g" \
+    -e "s|](\\../operations/upgrade-mcp_id\\.md)|](Upgrade-MCP-id)|g" \
+    -e "s|](docs/operations/upgrade-mcp\\.md)|](Upgrade-MCP${suf})|g" \
+    -e "s|](docs/operations/upgrade-mcp_id\\.md)|](Upgrade-MCP-id)|g" \
+    -e "s|](\\./upgrade-mcp\\.md)|](Upgrade-MCP${suf})|g" \
+    -e "s|](\\./upgrade-mcp_id\\.md)|](Upgrade-MCP-id)|g" \
+    -e "s|](\\./cli\\.md)|](Command-line${suf})|g" \
+    -e "s|](\\./cli_id\\.md)|](Command-line-id)|g" \
+    -e "s|](\\./plugin-permissions\\.md)|](Plugin-permissions${suf})|g" \
+    -e "s|](\\./plugin-permissions_id\\.md)|](Plugin-permissions-id)|g" \
     -e "s|](\\./operations/upgrade-nginx-source\\.md)|](Upgrade-nginx-source${suf})|g" \
     -e "s|](\\./operations/upgrade-nginx-source_id\\.md)|](Upgrade-nginx-source-id)|g" \
     -e "s|](\\../operations/upgrade-nginx-source\\.md)|](Upgrade-nginx-source${suf})|g" \
@@ -385,7 +413,10 @@ export_lang() {
   copy_page "$(doc_path reference/plugin-permissions.md "$lang")" "$OUT/Plugin-permissions${suf}.md"
   copy_page "$(doc_path operations/nginx-repair.md "$lang")" "$OUT/Nginx-auto-repair${suf}.md"
   copy_page "$(doc_path operations/upgrade-nginx-source.md "$lang")" "$OUT/Upgrade-nginx-source${suf}.md"
+  copy_page "$(doc_path operations/upgrade-mcp.md "$lang")" "$OUT/Upgrade-MCP${suf}.md"
   copy_page "$(doc_path guides/cli.md "$lang")" "$OUT/Command-line${suf}.md"
+  copy_page "$(doc_path guides/mcp-operator.md "$lang")" "$OUT/AI-agents${suf}.md"
+  copy_page "$(doc_path reference/mcp-tools.md "$lang")" "$OUT/MCP-tools${suf}.md"
   copy_page "$(doc_path guides/log-search.md "$lang")" "$OUT/Log-search${suf}.md"
   copy_page "$(seq_path 02-tls-proxy.md "$lang")" "$OUT/Panel-routing${suf}.md"
   copy_page "$(seq_path 03-authentication.md "$lang")" "$OUT/Authentication${suf}.md"
@@ -462,6 +493,9 @@ write_sidebars() {
 - Nginx auto-repair · [EN](Nginx-auto-repair) · [ID](Nginx-auto-repair-id)
 - Command line · [EN](Command-line) · [ID](Command-line-id)
 - Upgrade to nginx files · [EN](Upgrade-nginx-source) · [ID](Upgrade-nginx-source-id)
+- AI agents (MCP) · [EN](AI-agents) · [ID](AI-agents-id)
+- MCP tools · [EN](MCP-tools) · [ID](MCP-tools-id)
+- Upgrade to built-in MCP · [EN](Upgrade-MCP) · [ID](Upgrade-MCP-id)
 - SSL & Certbot · [EN](SSL-and-Certbot) · [ID](SSL-and-Certbot-id)
 
 ### Operations
