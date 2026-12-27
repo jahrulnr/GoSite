@@ -112,11 +112,9 @@ func Migrate(db *sql.DB, dir string) error {
 	sort.Strings(files)
 
 	for _, name := range files {
-		var exists int
-		if err := db.QueryRow(`SELECT COUNT(1) FROM schema_migrations WHERE version = ?`, name).Scan(&exists); err != nil {
-			return fmt.Errorf("check migration %s: %w", name, err)
-		}
-		if exists > 0 {
+		if done, err := migrationApplied(db, name); err != nil {
+			return err
+		} else if done {
 			continue
 		}
 
@@ -128,6 +126,16 @@ func Migrate(db *sql.DB, dir string) error {
 		tx, err := db.Begin()
 		if err != nil {
 			return fmt.Errorf("begin migration %s: %w", name, err)
+		}
+
+		// The CLI and the server may start together. Look again now that this
+		// process holds the write lock.
+		if done, err := migrationApplied(tx, name); err != nil || done {
+			_ = tx.Rollback()
+			if err != nil {
+				return err
+			}
+			continue
 		}
 
 		if _, err := tx.Exec(string(content)); err != nil {
@@ -146,6 +154,16 @@ func Migrate(db *sql.DB, dir string) error {
 	}
 
 	return nil
+}
+
+func migrationApplied(q interface {
+	QueryRow(query string, args ...any) *sql.Row
+}, name string) (bool, error) {
+	var count int
+	if err := q.QueryRow(`SELECT COUNT(1) FROM schema_migrations WHERE version = ?`, name).Scan(&count); err != nil {
+		return false, fmt.Errorf("check migration %s: %w", name, err)
+	}
+	return count > 0, nil
 }
 
 // Vacuum reclaims free pages from the SQLite database file, shrinking it on

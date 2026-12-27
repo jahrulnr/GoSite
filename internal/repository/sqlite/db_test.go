@@ -127,3 +127,22 @@ func TestVacuum_OnEmptyDB(t *testing.T) {
 	// VACUUM on a freshly migrated DB with no data should succeed.
 	require.NoError(t, sqlite.Vacuum(db))
 }
+
+// The CLI and the server can open a database that needs migrating together.
+func TestMigrate_Concurrent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	errs := make(chan error, 6)
+	for range cap(errs) {
+		go func() {
+			db, err := sqlite.Open(path)
+			if err == nil {
+				err = sqlite.Migrate(db, migrationsDir(t))
+				_ = db.Close()
+			}
+			errs <- err
+		}()
+	}
+	for range cap(errs) {
+		require.NoError(t, <-errs)
+	}
+}
