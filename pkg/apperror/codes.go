@@ -26,6 +26,17 @@ const (
 
 	CodeNginxTestFailed   Code = "NGINX_TEST_FAILED"
 	CodeNginxReloadFailed Code = "NGINX_RELOAD_FAILED"
+	// CodeNginxBroken means the config on disk already failed nginx -t before
+	// the requested change, so the change was not applied.
+	CodeNginxBroken Code = "NGINX_ALREADY_BROKEN"
+	// CodeBusy means another gosite process holds the config lock.
+	CodeBusy Code = "BUSY"
+	// CodeConfigChanged means the file changed since the caller read it.
+	CodeConfigChanged Code = "CONFIG_CHANGED"
+	// CodeConfigCustomized means the edit would discard hand-written config.
+	CodeConfigCustomized Code = "CONFIG_CUSTOMIZED"
+	// CodeConfigUnreadable means the site config cannot be parsed.
+	CodeConfigUnreadable Code = "CONFIG_UNREADABLE"
 
 	CodeSSLInvalid Code = "SSL_INVALID"
 	CodeSSLExpired Code = "SSL_EXPIRED"

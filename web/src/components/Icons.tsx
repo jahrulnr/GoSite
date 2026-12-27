@@ -1,7 +1,7 @@
 // Inline SVG icons (no icon dependency). Stroke-based, inherit currentColor.
-import type { JSX } from 'preact';
+import type { SVGAttributes } from 'preact';
 
-type P = JSX.SVGAttributes<SVGSVGElement>;
+type P = SVGAttributes<SVGSVGElement>;
 
 function Svg({ children, ...props }: Readonly<P & { children: preact.ComponentChildren }>) {
   return (

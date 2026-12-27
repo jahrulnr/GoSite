@@ -24,18 +24,6 @@ func (n *NoopReloadRunner) Reload(ctx context.Context) error {
 	return nil
 }
 
-func (n *NoopReloadRunner) WriteSiteConfig(ctx context.Context, domain, content string) error {
-	return n.inner.WriteSiteConfig(ctx, domain, content)
-}
-
-func (n *NoopReloadRunner) ReadSiteConfig(ctx context.Context, domain string) (string, error) {
-	return n.inner.ReadSiteConfig(ctx, domain)
-}
-
-func (n *NoopReloadRunner) BackupSiteConfig(ctx context.Context, domain string) (string, error) {
-	return n.inner.BackupSiteConfig(ctx, domain)
-}
-
 // InnerRunner exposes the wrapped runner when it supports config repair.
 func (n *NoopReloadRunner) InnerRunner() (*Runner, bool) {
 	r, ok := n.inner.(*Runner)

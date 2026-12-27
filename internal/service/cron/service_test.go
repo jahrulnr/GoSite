@@ -66,6 +66,20 @@ func TestCron_Update(t *testing.T) {
 	assert.Equal(t, "new", updated.Name)
 }
 
+// A job without a command would run as an empty shell line every time.
+func TestCron_UpdateMissingFields(t *testing.T) {
+	svc, _, _, _ := setupCron(t)
+	created, err := svc.Create(context.Background(), cron.CreateInput{
+		Name: "old", Payload: "echo old", RunEvery: sqlite.RunEveryHour,
+	})
+	require.NoError(t, err)
+	_, err = svc.Update(context.Background(), created.ID, cron.CreateInput{Name: "old", RunEvery: sqlite.RunEveryHour})
+	require.Error(t, err)
+	got, err := svc.Get(context.Background(), created.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "echo old", got.Payload)
+}
+
 func TestCron_Delete(t *testing.T) {
 	svc, _, _, _ := setupCron(t)
 	created, err := svc.Create(context.Background(), cron.CreateInput{

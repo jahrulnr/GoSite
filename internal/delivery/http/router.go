@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jahrulnr/gosite/internal/config"
 	"github.com/jahrulnr/gosite/internal/contracts"
+	"github.com/jahrulnr/gosite/internal/control"
 	"github.com/jahrulnr/gosite/internal/delivery/http/frontend"
 	"github.com/jahrulnr/gosite/internal/delivery/http/handler"
 	"github.com/jahrulnr/gosite/internal/delivery/http/middleware"
@@ -33,6 +34,7 @@ import (
 	"github.com/jahrulnr/gosite/internal/service/plugin/hookbus"
 	pluginremote "github.com/jahrulnr/gosite/internal/service/plugin/remote"
 	"github.com/jahrulnr/gosite/internal/service/settings"
+	"github.com/jahrulnr/gosite/internal/service/site"
 	"github.com/jahrulnr/gosite/internal/service/ssl"
 	"github.com/jahrulnr/gosite/internal/service/system"
 	"github.com/jahrulnr/gosite/internal/service/uimeta"
@@ -72,14 +74,19 @@ func NewRouter(cfg config.Config, db *sql.DB) *gin.Engine {
 		Audit:              splunklite.NewAuditWriter(auditRepo),
 		Caller:             pluginsvc.NewHookCallerAdapter(pluginRuntime),
 	})
+	go func() {
+		if err := control.Serve(context.Background(), cfg.ControlSocket, cfg.AppVersion, pluginDispatcher); err != nil {
+			slog.Warn("control socket disabled, CLI changes will not reach plugins", "err", err)
+		}
+	}()
 	ngx := nginx.NewServiceFromConfig(cfg, cmd, nginx.WithHookBus(pluginDispatcher))
-	websiteRepo := sqlite.NewWebsiteRepository(db)
+	sites := site.NewRegistry(ngx, sqlite.NewSiteMetaRepository(db))
 	jobRepo := sqlite.NewJobRepository(db)
-	worker := job.NewWorker(jobRepo, cmd, 32, job.WithHookBus(pluginDispatcher))
+	worker := job.NewWorker(jobRepo, cmd, 32, job.WithHookBus(pluginDispatcher), job.WithLock(job.TypeCertbot, ngx.Lock))
 	worker.Start(context.Background(), 2)
 
-	websiteSvc := website.NewService(websiteRepo, ngx, cfg.WebPath, website.WithHookBus(pluginDispatcher))
-	sslSvc := ssl.NewService(websiteRepo, jobRepo, ngx, worker, ssl.WithHookBus(pluginDispatcher))
+	websiteSvc := website.NewService(sites, ngx, cfg.WebPath, website.WithHookBus(pluginDispatcher))
+	sslSvc := ssl.NewService(sites, jobRepo, ngx, worker, ssl.WithHookBus(pluginDispatcher))
 
 	websiteHandler := handler.NewWebsiteHandler(websiteSvc)
 	nginxHandler := handler.NewNginxHandler(ngx)
@@ -94,7 +101,7 @@ func NewRouter(cfg config.Config, db *sql.DB) *gin.Engine {
 	grafanaSvc := grafanalite.NewService(metricsRepo)
 	nginxMetricsSvc := nginxlite.NewService(nginxStatusRepo, nginxVTSRepo, cfg.NginxVTSStatusURL)
 	logDir := cfg.LogsDir()
-	logsSvc := logs.NewService(logDir, websiteRepo)
+	logsSvc := logs.NewService(logDir, sites)
 	queryMetaSvc := splunklite.NewMetaService(logsSvc, logDir)
 	logIngestor := splunklite.NewLogIngestor(logRepo, logDir)
 	splunkSvc.SetIngestor(logIngestor)

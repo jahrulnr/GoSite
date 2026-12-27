@@ -1,58 +1,45 @@
 # Sequence: Hapus Website
 
-**API:** `DELETE /api/v1/websites/{id}?clean=true|false`
+**Status:** Implemented
 
-## GoSite (implementasi)
+**API:** `DELETE /api/v1/websites/{id}?clean=true|false`  
+**CLI:** `gosite site delete SITE [--files --yes]`
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant API as WebsiteHandler
     participant Svc as website.Service
-    participant DB as SQLite
     participant NGX as nginx.Service
     participant FS as filesystem
+    participant DB as site_meta
 
-    User->>API: DELETE /websites/{id}?clean=
-    API->>Svc: Delete(id, clean)
-    Svc->>NGX: DisableSite — unlink active.d
-    Svc->>NGX: Reload (TestAndRepair + reload)
+    User->>Svc: Delete(id, clean)
     opt clean=true
-        Svc->>FS: RemoveAll(site.Path)
+        Svc->>Svc: refuse a root that is shared or outside the web root
     end
-    Svc->>NGX: RemoveSiteConfig — hapus site.d
-    Svc->>DB: DELETE websites
-    API-->>User: 200 { message }
+    Svc->>NGX: Apply, test the config without this site
+    NGX->>FS: back up, then remove site.d and active.d entries
+    NGX->>NGX: reload, undo the files if it fails
+    opt clean=true
+        Svc->>FS: delete the document root
+    end
+    Svc->>DB: forget id and label
 ```
 
 ### Parameter `clean`
 
 | clean | Efek |
 |-------|------|
-| `true` | Hapus document root (`path`) rekursif |
-| `false` / omitted | Biarkan folder `/www/...`, hapus config + DB saja |
+| `true` | Document root ikut dihapus |
+| `false` / tidak dikirim | Document root dibiarkan |
 
-UI menampilkan konfirmasi sebelum delete.
+`clean=true` ditolak kalau foldernya adalah web root itu sendiri, di luar web root, atau berisi root site lain.
 
-### Yang dihapus
+### Yang tetap ada
 
-1. Symlink `active.d/{domain}.conf`
-2. File `site.d/{domain}.conf`
-3. Record SQLite
-
-### Yang tidak dihapus otomatis
-
-- Sertifikat `ssl/live/{domain}/`
-- File log `access-{domain}.log`, `error-{domain}.log`
-
-### Urutan aman
-
-1. Disable + reload nginx (vhost tidak lagi aktif)
-2. Hapus path jika `clean=true`
-3. Hapus `site.d` config
-4. Hapus baris DB
-
-Reload memakai [nginx auto-repair](../operations/nginx-repair_id.md) jika config lain rusak.
+- Backup config di `webconfig/backups/`. `gosite site restore SITE --enable` mengembalikan site-nya.
+- Sertifikat di `ssl/`
+- File log
 
 ---
 

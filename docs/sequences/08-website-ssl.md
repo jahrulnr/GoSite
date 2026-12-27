@@ -13,7 +13,8 @@ Two paths: **automatic Certbot** (job + SSE) and **manual upload**.
 | `ssl/live/default/cert.pem` | Self-signed boot default |
 | `ssl/live/{domain}/cert.pem` | Placeholder on website create (Gosite) |
 | `ssl/live/{domain}/fullchain.pem` | Let's Encrypt (after certbot) |
-| `ssl/archive/{domain}/` | Manual archive / certbot |
+| `ssl/archive/{domain}/` | Certbot archive |
+| `ssl/manual/{domain}/` | Uploaded certificate, never touched by certbot |
 
 **Common conflict:** placeholder Gosite (`cert.pem` + `key.pem` as regular files) blocks Certbot because `/etc/letsencrypt/live/{domain}/` already exists but is not an LE lineage (`CertStorageError: live directory exists`).
 
@@ -55,20 +56,16 @@ sequenceDiagram
 ### Command
 
 ```bash
-certbot --non-interactive --agree-tos --register-unsafely-without-email --nginx -d {domain}
+certbot --non-interactive --agree-tos --register-unsafely-without-email --nginx --no-redirect -d {domain}
 ```
 
 ### `prepareForCertbot` (before job is queued)
 
 So `nginx -t` and Certbot do not fail:
 
-1. If `ssl/live/{domain}/` contains placeholder (`cert.pem` + `key.pem`, without LE `fullchain.pem`):
-2. Replace `ssl_certificate` in `site.d` → path **default** self-signed
-3. `UpdateSiteConfig` + `Reload`
-4. Remove directory `ssl/live/{domain}/` placeholder
-5. Then enqueue Certbot — LE lineage can be created cleanly
-
-Without steps 2–3, removing the placeholder alone makes `nginx -t` fail (cert path points to a missing file).
+1. If `ssl/live/{domain}/` holds the placeholder, the site switches to the **default** certificate, nginx reloads, and the placeholder is removed.
+2. If it holds a certificate uploaded with an older version, that pair moves to `ssl/manual/{domain}/` and the site keeps using it until certbot succeeds.
+3. Certbot can then create its own lineage in `live/{domain}/`. The job holds the config lock while certbot edits nginx files.
 
 ### Job worker
 
@@ -89,23 +86,19 @@ sequenceDiagram
     participant NGX as nginx.Service
 
     User->>Svc: { public, private } PEM
-    Svc->>Svc: validatePEM
-    alt site.d missing
-        Svc->>Svc: write archive + live cert.pem/key.pem
-        Svc->>NGX: WriteSiteConfig with ssl directives
-    else site.d ada
-        Svc->>Svc: overwrite paths from config
-        Svc->>NGX: UpdateSiteConfig
-    end
-    Svc->>NGX: Reload
-    Svc->>Svc: UPDATE websites.ssl = true
+    Svc->>Svc: check that key and certificate match
+    Svc->>Svc: write ssl/manual/{domain}/fullchain.pem and privkey.pem
+    Svc->>NGX: point the site at them, test, reload
+    Note over Svc,NGX: on failure the old pair comes back
 ```
+
+A site without a TLS listener is refused with a message instead of saving files that nginx would never read.
 
 ## C. Status SSL
 
 **API:** `GET /api/v1/websites/{id}/ssl`
 
-Read paths from `site.d/{domain}.conf` (`ParseCertPaths`), load PEM from disk, compute expiry.
+Reads the certificate path from the site config and returns the certificate, issuer, names, and expiry. The private key is never returned.
 
 ## Automatic renewal (default cron)
 
@@ -123,6 +116,10 @@ Run by Go cron scheduler (`run_every: day`), not Laravel queue.
 | Stream putus, `status=pending` | Job not enqueued to worker | Ensure latest build (fix `worker.Enqueue`) |
 | `nginx -t` fails before certbot | Cert path points to deleted file | `prepareForCertbot` swap ke default dulu |
 | Certbot sukses tapi browser warning | Masih self-signed / DNS salah | Check `ssl_certificate` path in site.d points to `fullchain.pem` |
+
+## CLI
+
+`gosite ssl list` · `ssl show SITE` · `ssl issue SITE` · `ssl import SITE --cert FILE --key FILE`. See [cli.md](../guides/cli.md).
 
 ## API summary
 

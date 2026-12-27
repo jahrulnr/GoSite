@@ -20,7 +20,7 @@ export function useAsync<T>(loader: (signal: AbortSignal) => Promise<T>, deps: u
   const [tick, setTick] = useState(0);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
-  const dataRef = useRef<T>();
+  const dataRef = useRef<T | undefined>(undefined);
   dataRef.current = data;
   const depsRef = useRef<unknown[] | null>(null);
 

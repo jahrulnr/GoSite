@@ -13,10 +13,13 @@ import (
 type MockCommander struct {
 	mu sync.Mutex
 
-	Calls []CommandCall
-	Err   error
+	Calls         []CommandCall
+	Err           error
 	ReloadErr     error
 	NginxTestFail bool
+	// NginxTest, when set, decides nginx -t by returning its error output. It
+	// receives the path of the config under test.
+	NginxTest func(confPath string) string
 
 	// Stdout is returned for generic commands.
 	Stdout string
@@ -48,6 +51,7 @@ func (m *MockCommander) Run(ctx context.Context, name string, args ...string) (c
 	err := m.Err
 	reloadErr := m.ReloadErr
 	nginxTestFail := m.NginxTestFail
+	nginxTest := m.NginxTest
 	stdout := m.Stdout
 	m.mu.Unlock()
 
@@ -61,6 +65,11 @@ func (m *MockCommander) Run(ctx context.Context, name string, args ...string) (c
 	if name == "nginx" && contains(args, "-t") {
 		if nginxTestFail {
 			return contracts.CommandResult{Stderr: "syntax error", ExitCode: 1}, nil
+		}
+		if nginxTest != nil {
+			if msg := nginxTest(args[len(args)-1]); msg != "" {
+				return contracts.CommandResult{Stderr: msg, ExitCode: 1}, nil
+			}
 		}
 		out = "nginx: the configuration file syntax is ok\nnginx: configuration file test is successful"
 	}

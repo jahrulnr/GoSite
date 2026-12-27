@@ -34,6 +34,7 @@ import type {
   QueryResponse,
   SavedQuery,
   SavedQueryUpdateRequest,
+  SiteNginxConfig,
   SslStatus,
   StatusCodesResponse,
   SystemInfo,
@@ -45,6 +46,7 @@ import type {
   Website,
   WebsiteCreateRequest,
   WebsiteToggleResponse,
+  WebsiteUpdateRequest,
   WebsiteValidateResponse,
 } from './types';
 
@@ -88,19 +90,17 @@ export const websites = {
   list: () => http.get<{ websites: Website[] }>('/websites').then((r) => r.websites ?? []),
   get: (id: number) => http.get<Website>(`/websites/${id}`),
   create: (body: WebsiteCreateRequest) => http.post<Website>('/websites', body),
-  update: (id: number, body: Partial<WebsiteCreateRequest>) =>
-    http.put<{ message: string }>(`/websites/${id}`, body),
+  update: (id: number, body: WebsiteUpdateRequest) => http.put<Website>(`/websites/${id}`, body),
   remove: (id: number, clean = false) =>
     http.del<{ message: string }>(`/websites/${id}`, { clean }),
   toggle: (id: number) => http.patch<WebsiteToggleResponse>(`/websites/${id}/toggle`),
   validate: (body: Partial<WebsiteCreateRequest> & { id?: number }) =>
     http.post<WebsiteValidateResponse>('/websites/validate', body),
-  nginxConfig: (id: number) =>
-    http.get<{ config: string }>(`/websites/${id}/nginx-config`).then((r) => r.config),
+  nginxConfig: (id: number) => http.get<SiteNginxConfig>(`/websites/${id}/nginx-config`),
   testNginxConfig: (id: number, config: string, signal?: AbortSignal) =>
     http.post<{ ok: boolean }>(`/websites/${id}/nginx-config/test`, { config }, signal),
-  updateNginxConfig: (id: number, config: string) =>
-    http.put<{ message: string }>(`/websites/${id}/nginx-config`, { config }),
+  updateNginxConfig: (id: number, config: string, hash?: string) =>
+    http.put<{ message: string; hash: string }>(`/websites/${id}/nginx-config`, { config, hash }),
 };
 
 // ---- SSL ----

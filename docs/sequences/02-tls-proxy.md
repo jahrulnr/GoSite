@@ -2,7 +2,7 @@
 
 GoSite **does not** route panel traffic through nginx. The panel listens on **`LISTEN_ADDR` (default `:8080`)** with optional TLS (`TLS_ENABLE`). Nginx listens on **`:80` / `:443`** for **hosted websites only**.
 
-Reference: `compose.bangunsoft.yml` comments — `:8080 → panel (independent of nginx)`, `:80/:443 → websites`.
+Reference: `compose.prod.yml` comments — `:8080 → panel (independent of nginx)`, `:80/:443 → websites`.
 
 ## GoSite (implementation)
 
@@ -57,7 +57,7 @@ flowchart TB
 |------|-------|----------|
 | `compose.yml` | `8080:8080` | `80:80`, `443:443` |
 | `compose.prod.yml` | `1100:8080` | `80`, `443` (host mode) |
-| `compose.bangunsoft.yml` | `1100:8080` only | nginx still runs inside container for managed sites |
+| `compose.prod.yml` | `1100:8080` only | nginx still runs inside container for managed sites |
 
 Dev: `make dev-api` → `https://localhost:8080`; `make dev-fe` → Vite `:5173` proxies `/api` to Go.
 

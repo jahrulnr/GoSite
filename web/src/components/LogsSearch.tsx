@@ -8,7 +8,7 @@
 // (popover open, rename draft, etc). All persistent state (query, mode, format,
 // selected saved query, etc.) lives in the parent LogsView and is passed in.
 
-import type { JSX } from 'preact';
+import type { TargetedKeyboardEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { QueryOption, QuerySourceMeta, SavedQuery, SyntaxTopic } from '../api/types';
 import { IconBookmark, IconPause, IconPencil, IconPlay, IconTrash } from './Icons';
@@ -106,7 +106,7 @@ export function LogsSearch({
     onQueryChange('');
   };
 
-  const onInputKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+  const onInputKeyDown = (event: TargetedKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault();
       handleRun();

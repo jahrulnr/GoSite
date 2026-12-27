@@ -1,89 +1,76 @@
 # Sequence: Buat Website
 
-Membuat entri website baru: validasi → simpan DB → provision nginx config → optional enable + reload.
+Cek input, tulis config nginx, tes, aktifkan, lalu reload.
 
-## GoSite (implementasi)
+**Status:** Implemented
+
+Website *adalah* file-nya di `site.d`. SQLite hanya menyimpan id dan label. Panel, API, dan [command line](../guides/cli_id.md) memakai service yang sama.
 
 **API:** `POST /api/v1/websites`  
-**Validasi pre-flight:** `POST /api/v1/websites/validate`
+**Cek saja:** `POST /api/v1/websites/validate`  
+**CLI:** `gosite site create DOMAIN --root DIR | --proxy URL`
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant UI as Websites modal
-    participant API as WebsiteHandler
+    participant UI as Panel or CLI
     participant Svc as website.Service
-    participant DB as SQLite
     participant NGX as nginx.Service
+    participant FS as site.d / active.d
+    participant DB as site_meta
 
     User->>UI: Validate (optional)
-    UI->>API: POST /websites/validate
-    API->>Svc: Validate(input)
-    Svc->>Svc: domain, path, upstream rules
-    opt active=true
-        Svc->>NGX: TestConfig (temp file only)
-        Note over NGX: tidak menulis site.d
-    end
-    API-->>UI: { valid, reason? }
+    UI->>Svc: Create(dry run)
+    Svc->>NGX: Apply(dry run), nginx -t on a staged copy
+    UI-->>User: valid or the reason
 
     User->>UI: Save
-    UI->>API: POST /websites
-    API->>Svc: Create(input)
-    Svc->>DB: INSERT websites
-    Svc->>NGX: EnsureDomainSSL + WriteSiteConfig
-    opt active=true
-        Svc->>NGX: TestConfig (temp)
-        Svc->>NGX: EnableSite (symlink active.d)
-        Svc->>NGX: Reload (TestAndRepair + reload)
-    end
-    API-->>UI: 201 website JSON
+    UI->>Svc: Create(input)
+    Svc->>NGX: Lock (shared by all gosite processes)
+    Svc->>FS: create document root and placeholder certificate
+    Svc->>NGX: Apply(change)
+    NGX->>NGX: nginx -t on a staged copy
+    NGX->>FS: write site.d, link active.d
+    NGX->>NGX: reload, undo the files if it fails
+    Svc->>DB: store id and label
+    UI-->>User: website
 ```
 
-### Provision site (`provisionSite`)
-
-| Tipe | Side-effect |
-|------|-------------|
-| `static` | `mkdir` path, copy `index.html` default |
-| `proxy` | Path auto (`/www/{slug}`) jika kosong |
-| Semua | `EnsureDomainSSL` → copy self-signed ke `ssl/live/{domain}/cert.pem` |
-| Semua | Render template → `site.d/{domain}.conf` |
-
-Template:
+### Yang dibuat
 
 | Tipe | File |
 |------|------|
+| `static` | Document root dengan halaman sambutan, kalau foldernya belum ada atau kosong |
+| Semua | Placeholder self-signed di `ssl/live/{domain}/`, kecuali sudah ada sertifikat |
+| Semua | `site.d/{domain}.conf` dari template |
+| `active=true` | Link di `active.d/` |
+
+| Tipe | Template |
+|------|----------|
 | static | `webconfig/site.conf` |
 | proxy | `webconfig/site-proxy.conf` |
 
 Placeholder: `<domain>`, `<path>`, `<ssl_cert>`, `<ssl_key>`, `<upstream>`.
 
-### Validate — invariant penting
+### Validate tidak mengubah apa pun
 
-`POST /websites/validate` dengan `active: true` menjalankan `nginx -t` terisolasi **tanpa** menulis `site.d/`:
+`POST /websites/validate` menjalankan kode yang sama dengan simpan, sebagai dry run. Yang ditulis hanya salinan sementara.
 
-1. Render config ke file temp di `/tmp/`
-2. Clone `webconfig/nginx.conf`, ganti include glob → path temp absolut
-3. `nginx -t -c /tmp/nginx-test-*.conf`
+### Pengecekan
 
-Ini mencegah validate "menyimpan" draft yang mengganggu save/reload berikutnya.
-
-### Validasi bisnis
-
-| Check | Kode error |
-|-------|------------|
-| Domain format | `DOMAIN_INVALID` |
-| Path unik | `PATH_DUPLICATE` |
+| Cek | Kode error |
+|-----|------------|
+| Format domain | `DOMAIN_INVALID` |
+| Domain atau file config sudah dipakai | `CONFLICT` |
+| Path dipakai site lain | `PATH_DUPLICATE` |
 | Path di dalam web root | `PATH_INVALID` / `PATH_TRAVERSAL` |
 | Path adalah file | `PATH_IS_FILE` |
-| Proxy butuh upstream | `VALIDATION` |
+| Proxy punya upstream http(s) | `VALIDATION` |
+| nginx menerima seluruh config | `NGINX_TEST_FAILED` |
 
-### Rollback on failure
+### Kalau gagal
 
-Jika create dengan `active=true` gagal di `Reload`, service:
-
-1. `DisableSite` — hapus symlink `active.d`
-2. `RemoveSiteConfig` — hapus `site.d`
-3. `DELETE` baris DB
+Tidak ada sisa: config, link, dan folder yang dibuat oleh panggilan ini dihapus lagi.
 
 ---
 

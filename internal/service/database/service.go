@@ -14,18 +14,18 @@ var tableNamePattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 // allowedTables is the whitelist of SQLite tables exposed in the viewer.
 var allowedTables = map[string]struct{}{
-	"users":           {},
-	"websites":        {},
-	"cronjobs":        {},
-	"settings":        {},
-	"audit_logs":      {},
-	"job_runs":        {},
-	"log_events":      {},
-	"traffic_metrics":          {},
-	"nginx_status_samples":     {},
-	"nginx_vts_server_samples": {},
+	"users":                      {},
+	"site_meta":                  {},
+	"cronjobs":                   {},
+	"settings":                   {},
+	"audit_logs":                 {},
+	"job_runs":                   {},
+	"log_events":                 {},
+	"traffic_metrics":            {},
+	"nginx_status_samples":       {},
+	"nginx_vts_server_samples":   {},
 	"nginx_vts_upstream_samples": {},
-	"saved_queries":   {},
+	"saved_queries":              {},
 }
 
 // DB exposes read-only table browsing.
@@ -52,12 +52,12 @@ type TablesResult struct {
 
 // TableData is column names and row values for one table page.
 type TableData struct {
-	Name    string     `json:"name"`
-	Columns []string   `json:"columns"`
-	Rows    [][]any    `json:"rows"`
-	Limit   int        `json:"limit"`
-	Offset  int        `json:"offset"`
-	Count   int        `json:"count"`
+	Name    string   `json:"name"`
+	Columns []string `json:"columns"`
+	Rows    [][]any  `json:"rows"`
+	Limit   int      `json:"limit"`
+	Offset  int      `json:"offset"`
+	Count   int      `json:"count"`
 }
 
 // ListTables returns whitelisted tables sorted by name.

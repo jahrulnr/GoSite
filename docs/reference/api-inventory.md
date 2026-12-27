@@ -71,7 +71,7 @@ Legacy route mapping to the proposed Go REST API. JSON responses; consistent err
 ```
 
 - Validates domain, path, upstream (proxy), path duplication
-- When `active: true`, runs isolated `nginx -t` on the **rendered** config (temp file, **does not** write `site.d`)
+- Runs the same dry run as saving, `nginx -t` on a temporary copy included. **Does not** write anything
 
 | Legacy | Method | GoSite |
 |--------|--------|--------|
@@ -95,6 +95,7 @@ Legacy route mapping to the proposed Go REST API. JSON responses; consistent err
 | `gosite init` | First-boot storage + migrate + seed |
 | `gosite migrate` | Apply migrations |
 | `gosite serve` | HTTP API + SPA |
+| `gosite status`, `doctor`, `site`, `nginx`, `ssl`, `cron` | Manage the server from a shell ([cli.md](../guides/cli.md)) |
 | `gosite nginx-repair` | `nginx -t` + safe auto-fix ([nginx-repair.md](../operations/nginx-repair.md)) |
 | `gosite plugin list\|resolve\|install\|catalog` | Plugin operator CLI (wave G) |
 

@@ -501,11 +501,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
 
   /websites/validate:
     post:
       tags: [Websites]
-      summary: Validate domain and path
+      summary: Check a website without changing anything
+      description: Runs the same checks as saving, including nginx -t on a copy of the config.
       operationId: validateWebsite
       security:
         - basicAuth: []
@@ -577,6 +580,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
     delete:
       tags: [Websites]
       summary: Delete website
@@ -591,7 +596,7 @@ paths:
           schema:
             type: boolean
             default: false
-          description: Remove filesystem artifacts when true
+          description: Also delete the document root. A backup of the config is always kept.
       responses:
         "200":
           description: Website deleted
@@ -603,6 +608,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
 
   /websites/{id}/toggle:
     patch:
@@ -625,6 +634,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
 
   /websites/{id}/nginx-config:
     get:
@@ -642,7 +655,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/NginxConfigResponse"
+                $ref: "#/components/schemas/SiteNginxConfigResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -661,20 +674,24 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NginxConfigUpdateRequest"
+              $ref: "#/components/schemas/SiteNginxConfigUpdateRequest"
       responses:
         "200":
           description: Config updated
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MessageResponse"
+                $ref: "#/components/schemas/SiteNginxConfigUpdateResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
 
   /websites/{id}/ssl:
     get:
@@ -3242,7 +3259,8 @@ components:
 
     Website:
       type: object
-      required: [id, name, domain, path, type, ssl, active]
+      description: Read from the site's nginx config on every request. Only id and name are stored.
+      required: [id, name, domain, path, type, ssl, active, conf]
       properties:
         id:
           type: integer
@@ -3251,41 +3269,64 @@ components:
           type: string
         domain:
           type: string
+          description: First server_name
+        aliases:
+          type: array
+          items:
+            type: string
+          description: Other server_name values
         path:
           type: string
+          description: Document root, empty for a proxy
         type:
           type: string
-          enum: [static, proxy]
+          enum: [static, proxy, custom]
+          description: custom means gosite does not recognise the config as one of its own kinds
         upstream:
           type: string
         ssl:
           type: boolean
         active:
           type: boolean
-        config:
+        conf:
           type: string
+          description: Config file name in site.d without .conf
+        problem:
+          type: string
+          description: Why the config file could not be read, if it could not
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Set after a change that worked but needs attention
 
     WebsiteCreateRequest:
       type: object
-      required: [name, domain, path, type]
+      required: [domain, type]
       properties:
         name:
           type: string
+          description: Label, the domain when empty
         domain:
           type: string
         path:
           type: string
+          description: Required for static, ignored for proxy
         type:
           type: string
           enum: [static, proxy]
         upstream:
           type: string
+          description: Required for proxy
         active:
           type: boolean
           default: false
 
     WebsiteUpdateRequest:
       type: object
+      description: |
+        Fields left out keep their value. Each given field is changed inside the
+        existing config, so comments and other directives stay.
       properties:
         name:
           type: string
@@ -3300,6 +3341,10 @@ components:
           type: string
         active:
           type: boolean
+        force:
+          type: boolean
+          default: false
+          description: Let a type change replace a config that was edited by hand
 
     WebsiteValidateRequest:
       type: object
@@ -3343,6 +3388,10 @@ components:
           type: boolean
         message:
           type: string
+        warnings:
+          type: array
+          items:
+            type: string
 
     SslStatus:
       type: object
@@ -3360,9 +3409,16 @@ components:
           nullable: true
         expired:
           type: boolean
-        public_pem:
+        issuer:
           type: string
-        private_pem:
+        dns_names:
+          type: array
+          items:
+            type: string
+        self_signed:
+          type: boolean
+          description: True for the placeholder a new site starts with
+        public_pem:
           type: string
 
     SslManualUpdateRequest:
@@ -3375,6 +3431,37 @@ components:
         private:
           type: string
           description: PEM-encoded private key
+
+    SiteNginxConfigResponse:
+      type: object
+      required: [config, hash]
+      properties:
+        config:
+          type: string
+        hash:
+          type: string
+          description: Identifies this version, send it back when saving
+
+    SiteNginxConfigUpdateRequest:
+      type: object
+      required: [config]
+      properties:
+        config:
+          type: string
+        hash:
+          type: string
+          description: |
+            Hash of the version that was edited. When the file has changed since,
+            the request fails with 409 CONFIG_CHANGED.
+
+    SiteNginxConfigUpdateResponse:
+      type: object
+      required: [message, hash]
+      properties:
+        message:
+          type: string
+        hash:
+          type: string
 
     NginxConfigResponse:
       type: object

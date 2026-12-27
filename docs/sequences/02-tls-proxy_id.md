@@ -2,7 +2,7 @@
 
 GoSite **tidak** mem-proxy traffic panel lewat nginx. Panel listen di **`LISTEN_ADDR` (default `:8080`)** + TLS opsional. Nginx listen **`:80` / `:443`** hanya untuk **website yang dikelola**.
 
-Referensi: komentar `compose.bangunsoft.yml` — `:8080 → panel (independen dari nginx)`.
+Referensi: komentar `compose.prod.yml` — `:8080 → panel (independen dari nginx)`.
 
 ## GoSite (implementasi)
 

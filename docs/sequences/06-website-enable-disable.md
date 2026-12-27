@@ -56,6 +56,10 @@ Response:
 ```
 
 Service:
-1. Update DB `active`
-2. Symlink/unlink `active.d`
-3. `nginx.Service.Reload()` → `TestAndRepair` + `nginx -s reload`
+1. Reads the current state from `active.d`
+2. Adds or removes the link through the same tested change as any other edit ([07](./07-website-nginx-config.md))
+3. Reloads, and puts the link back when the reload fails
+
+A regular file in `active.d` is a config that someone placed there directly. Disabling moves it to `site.d`, so nothing is lost.
+
+**CLI:** `gosite site enable SITE` · `gosite site disable SITE`

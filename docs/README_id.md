@@ -35,6 +35,8 @@ Dokumentasi runtime, API, dan migrasi dari **BangunSite (Laravel)** ke **GoSite 
 | [architecture/domain-model.md](./architecture/domain-model_id.md) | Entitas SQLite & filesystem |
 | [reference/api-inventory.md](./reference/api-inventory_id.md) | Route legacy → REST GoSite |
 | [operations/nginx-repair.md](./operations/nginx-repair_id.md) | Fallback `nginx -t` + auto-fix |
+| [operations/upgrade-nginx-source.md](./operations/upgrade-nginx-source_id.md) | Upgrade ke file nginx sebagai sumber, dan cara balik |
+| [guides/cli.md](./guides/cli_id.md) | Command line untuk operator dan agent |
 | [guides/wiki.md](./guides/wiki_id.md) | Panduan struktur wiki GitHub |
 | [sequences/](./sequences/) | Diagram alur per fitur (Mermaid) |
 | [migration/](./migration/) | Pembagian paket & fase migrasi |

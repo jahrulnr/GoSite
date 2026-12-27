@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jahrulnr/gosite/internal/repository/sqlite"
+	"github.com/jahrulnr/gosite/internal/service/site"
 	"github.com/jahrulnr/gosite/internal/service/website"
 	"github.com/jahrulnr/gosite/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -19,14 +19,15 @@ func TestRegression_DeleteCleanFalse_KeepsDocumentRoot(t *testing.T) {
 	ctx := context.Background()
 
 	path := filepath.Join(stack.WebRoot, "regression-keep")
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	res, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
 		Domain: "regression-keep.example.com",
 		Path:   path,
 	})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(path, "marker.txt"), []byte("x"), 0o644))
 
-	require.NoError(t, stack.WebsiteSvc.Delete(ctx, site.ID, false))
+	_, err = stack.WebsiteSvc.Delete(ctx, res.Site.ID, false, false)
+	require.NoError(t, err)
 	_, err = os.Stat(filepath.Join(path, "marker.txt"))
 	require.NoError(t, err, "clean=false must keep files (legacy always deleted)")
 }
@@ -36,7 +37,7 @@ func TestRegression_ToggleCallsReload(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	res, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
 		Domain: "regression-toggle.example.com",
 		Path:   filepath.Join(stack.WebRoot, "regression-toggle"),
 		Active: false,
@@ -44,7 +45,7 @@ func TestRegression_ToggleCallsReload(t *testing.T) {
 	require.NoError(t, err)
 
 	before := len(stack.Cmd.SnapshotCalls())
-	_, err = stack.WebsiteSvc.Toggle(ctx, site.ID)
+	_, err = stack.WebsiteSvc.Toggle(ctx, res.Site.ID)
 	require.NoError(t, err)
 
 	reloadSeen := false
@@ -69,7 +70,7 @@ func TestRegression_InvalidDomainRejected(t *testing.T) {
 	result := stack.WebsiteSvc.Validate(ctx, website.ValidateInput{
 		Domain: "not a valid domain!!!",
 		Path:   filepath.Join(stack.WebRoot, "bad"),
-		Type:   sqlite.WebsiteTypeStatic,
+		Type:   site.TypeStatic,
 	})
 	assert.False(t, result.Valid)
 }

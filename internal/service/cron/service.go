@@ -49,6 +49,17 @@ type CreateInput struct {
 	RunEvery string
 }
 
+// Validate checks the fields the way Create and Update do.
+func (in CreateInput) Validate() error {
+	if err := validateRunEvery(in.RunEvery); err != nil {
+		return err
+	}
+	if strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.Payload) == "" {
+		return apperror.New(apperror.CodeInvalidInput, "name and payload required")
+	}
+	return nil
+}
+
 // List returns all cron jobs.
 func (s *Service) List(ctx context.Context) ([]sqlite.CronJob, error) {
 	jobs, err := s.repo.List(ctx)
@@ -69,11 +80,8 @@ func (s *Service) Get(ctx context.Context, id int64) (sqlite.CronJob, error) {
 
 // Create inserts a cron job.
 func (s *Service) Create(ctx context.Context, in CreateInput) (sqlite.CronJob, error) {
-	if err := validateRunEvery(in.RunEvery); err != nil {
+	if err := in.Validate(); err != nil {
 		return sqlite.CronJob{}, err
-	}
-	if strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.Payload) == "" {
-		return sqlite.CronJob{}, apperror.New(apperror.CodeInvalidInput, "name and payload required")
 	}
 	job, err := s.repo.Create(ctx, sqlite.CronJob{
 		Name:     in.Name,
@@ -88,7 +96,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (sqlite.CronJob, e
 
 // Update replaces cron job fields.
 func (s *Service) Update(ctx context.Context, id int64, in CreateInput) (sqlite.CronJob, error) {
-	if err := validateRunEvery(in.RunEvery); err != nil {
+	if err := in.Validate(); err != nil {
 		return sqlite.CronJob{}, err
 	}
 	existing, err := s.repo.FindByID(ctx, id)
@@ -118,6 +126,15 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 
 // RunManual enqueues a manual cron execution and returns the job run id.
 func (s *Service) RunManual(ctx context.Context, cronID int64) (sqlite.JobRun, error) {
+	run, err := s.PrepareRun(ctx, cronID)
+	if err == nil {
+		s.worker.Enqueue(run.ID)
+	}
+	return run, err
+}
+
+// PrepareRun records a pending run for the caller to execute.
+func (s *Service) PrepareRun(ctx context.Context, cronID int64) (sqlite.JobRun, error) {
 	cronJob, err := s.repo.FindByID(ctx, cronID)
 	if err != nil {
 		return sqlite.JobRun{}, apperror.Wrap(apperror.CodeNotFound, "cronjob not found", err)
@@ -138,7 +155,6 @@ func (s *Service) RunManual(ctx context.Context, cronID int64) (sqlite.JobRun, e
 	if err != nil {
 		return sqlite.JobRun{}, apperror.Wrap(apperror.CodeDatabase, "create job run", err)
 	}
-	s.worker.Enqueue(run.ID)
 	if err := s.repo.TouchExecutedAt(ctx, cronID); err != nil {
 		return sqlite.JobRun{}, apperror.Wrap(apperror.CodeDatabase, "touch executed_at", err)
 	}

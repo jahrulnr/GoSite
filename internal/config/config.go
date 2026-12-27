@@ -61,6 +61,9 @@ type Config struct {
 	PluginBundledPath        string
 	PluginBundledAutoEnable  bool
 
+	// ControlSocket lets the CLI reach plugins of the running server.
+	ControlSocket string
+
 	ListenAddr string
 	TLSCert    string
 	TLSKey     string
@@ -169,6 +172,8 @@ func Load() Config {
 		PluginBundledPath:         envOr("PLUGIN_BUNDLED_PATH", ""),
 		PluginBundledAutoEnable:   envBool("PLUGIN_BUNDLED_AUTO_ENABLE", false),
 
+		ControlSocket: envOr("GOSITE_SOCKET", defaultSocket(appEnv, storage)),
+
 		ListenAddr: envOr("LISTEN_ADDR", ":8080"),
 		TLSCert:    envOr("TLS_CERT", filepath.Join(storage, "webconfig/ssl/live/default/cert.pem")),
 		TLSKey:     envOr("TLS_KEY", filepath.Join(storage, "webconfig/ssl/live/default/key.pem")),
@@ -194,6 +199,13 @@ func Load() Config {
 		NginxStubStatusURL: nginxStubURL,
 		NginxVTSStatusURL:  nginxVTSURL,
 	}
+}
+
+func defaultSocket(appEnv, storage string) string {
+	if appEnv == "local" {
+		return filepath.Join(storage, "gosite", "gosite.sock")
+	}
+	return "/run/gosite/gosite.sock"
 }
 
 func envDuration(key string, fallback time.Duration) time.Duration {

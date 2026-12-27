@@ -67,7 +67,7 @@ Mapping route legacy ke usulan API REST untuk backend Go. Format respons JSON; e
 ```
 
 - Memvalidasi domain, path, upstream (proxy), duplikasi path
-- Jika `active: true`, menjalankan `nginx -t` terisolasi pada config **rendered** (file temp, **tidak** menulis `site.d`)
+- Menjalankan dry run yang sama dengan simpan, termasuk `nginx -t` pada salinan sementara. **Tidak** menulis apa pun
 
 | Legacy | Method | GoSite |
 |--------|--------|--------|
@@ -91,6 +91,7 @@ Mapping route legacy ke usulan API REST untuk backend Go. Format respons JSON; e
 | `gosite init` | First-boot storage + migrate + seed |
 | `gosite migrate` | Apply migrations |
 | `gosite serve` | HTTP API + SPA |
+| `gosite status`, `doctor`, `site`, `nginx`, `ssl`, `cron` | Mengelola server dari shell ([cli_id.md](../guides/cli_id.md)) |
 | `gosite nginx-repair` | `nginx -t` + auto-fix aman ([nginx-repair.md](../operations/nginx-repair_id.md)) |
 | `gosite plugin list\|resolve\|install\|catalog` | CLI operator plugin (gelombang G) |
 

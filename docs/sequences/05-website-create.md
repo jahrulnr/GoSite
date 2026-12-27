@@ -1,89 +1,76 @@
 # Sequence: Create Website
 
-Create a new website entry: validate → save DB → provision nginx config → optional enable + reload.
+Check the input, write the nginx config, test it, enable it, and reload.
 
-## GoSite (implementation)
+**Status:** Implemented
+
+The website *is* its file in `site.d`. SQLite keeps only an id and a label. The panel, the API, and the [command line](../guides/cli.md) use the same service.
 
 **API:** `POST /api/v1/websites`  
-**Pre-flight validation:** `POST /api/v1/websites/validate`
+**Check only:** `POST /api/v1/websites/validate`  
+**CLI:** `gosite site create DOMAIN --root DIR | --proxy URL`
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant UI as Websites modal
-    participant API as WebsiteHandler
+    participant UI as Panel or CLI
     participant Svc as website.Service
-    participant DB as SQLite
     participant NGX as nginx.Service
+    participant FS as site.d / active.d
+    participant DB as site_meta
 
     User->>UI: Validate (optional)
-    UI->>API: POST /websites/validate
-    API->>Svc: Validate(input)
-    Svc->>Svc: domain, path, upstream rules
-    opt active=true
-        Svc->>NGX: TestConfig (temp file only)
-        Note over NGX: does not write site.d
-    end
-    API-->>UI: { valid, reason? }
+    UI->>Svc: Create(dry run)
+    Svc->>NGX: Apply(dry run), nginx -t on a staged copy
+    UI-->>User: valid or the reason
 
     User->>UI: Save
-    UI->>API: POST /websites
-    API->>Svc: Create(input)
-    Svc->>DB: INSERT websites
-    Svc->>NGX: EnsureDomainSSL + WriteSiteConfig
-    opt active=true
-        Svc->>NGX: TestConfig (temp)
-        Svc->>NGX: EnableSite (symlink active.d)
-        Svc->>NGX: Reload (TestAndRepair + reload)
-    end
-    API-->>UI: 201 website JSON
+    UI->>Svc: Create(input)
+    Svc->>NGX: Lock (shared by all gosite processes)
+    Svc->>FS: create document root and placeholder certificate
+    Svc->>NGX: Apply(change)
+    NGX->>NGX: nginx -t on a staged copy
+    NGX->>FS: write site.d, link active.d
+    NGX->>NGX: reload, undo the files if it fails
+    Svc->>DB: store id and label
+    UI-->>User: website
 ```
 
-### Provision site (`provisionSite`)
+### What gets created
 
-| Tipe | Side-effect |
-|------|-------------|
-| `static` | `mkdir` path, copy `index.html` default |
-| `proxy` | Auto path (`/www/{slug}`) when empty |
-| Semua | `EnsureDomainSSL` → copy self-signed ke `ssl/live/{domain}/cert.pem` |
-| Semua | Render template → `site.d/{domain}.conf` |
+| Type | Files |
+|------|-------|
+| `static` | Document root with a welcome page, if the folder is missing or empty |
+| All | Self-signed placeholder in `ssl/live/{domain}/`, unless a certificate is already there |
+| All | `site.d/{domain}.conf` from the template |
+| `active=true` | Link in `active.d/` |
 
-Template:
-
-| Tipe | File |
-|------|------|
+| Type | Template |
+|------|----------|
 | static | `webconfig/site.conf` |
 | proxy | `webconfig/site-proxy.conf` |
 
-Placeholder: `<domain>`, `<path>`, `<ssl_cert>`, `<ssl_key>`, `<upstream>`.
+Placeholders: `<domain>`, `<path>`, `<ssl_cert>`, `<ssl_key>`, `<upstream>`.
 
-### Validate — important invariant
+### Validate changes nothing
 
-`POST /websites/validate` dengan `active: true` runs isolated `nginx -t` **without** writing `site.d/`:
+`POST /websites/validate` runs the same code as saving, as a dry run. It writes only to a temporary copy.
 
-1. Render config ke file temp in `/tmp/`
-2. Clone `webconfig/nginx.conf`, ganti include glob → path temp absolut
-3. `nginx -t -c /tmp/nginx-test-*.conf`
-
-This prevents validate from "persisting" a draft that breaks the next save/reload.
-
-### Business validation
+### Checks
 
 | Check | Error code |
 |-------|------------|
 | Domain format | `DOMAIN_INVALID` |
-| Path unik | `PATH_DUPLICATE` |
-| Path inside web root | `PATH_INVALID` / `PATH_TRAVERSAL` |
+| Domain or config file already used | `CONFLICT` |
+| Path used by another site | `PATH_DUPLICATE` |
+| Path inside the web root | `PATH_INVALID` / `PATH_TRAVERSAL` |
 | Path is a file | `PATH_IS_FILE` |
-| Proxy requires upstream | `VALIDATION` |
+| Proxy has an http(s) upstream | `VALIDATION` |
+| nginx accepts the whole config | `NGINX_TEST_FAILED` |
 
-### Rollback on failure
+### When it fails
 
-If create with `active=true` fails at `Reload`, the service:
-
-1. `DisableSite` — remove `active.d` symlink
-2. `RemoveSiteConfig` — remove `site.d`
-3. `DELETE` DB row
+Nothing stays behind: no config, no link, and no folder that this call created.
 
 ---
 

@@ -105,7 +105,7 @@ Default login (seeded by `gosite init` on first boot):
 | Basic auth | `admin` / `admin` |
 | Panel login | `admin@demo.com` / `123456` |
 
-> **Ports:** Panel = published `8080` (BangunSoft prod: `1100→8080`). Websites = nginx `80/443`. See [docs/architecture/overview.md](docs/architecture/overview.md) and `compose.bangunsoft.yml`.
+> **Ports:** Panel = published `8080` (BangunSoft prod: `1100→8080`). Websites = nginx `80/443`. See [docs/architecture/overview.md](docs/architecture/overview.md) and `compose.prod.yml`.
 
 > On networks that block public DNS (e.g. some ISP resolvers), `make build-docker` uses `--network=host` so image pulls use the host resolver. See [docs/README.md](docs/README.md#build-docker-di-jaringan-isp-yang-memblokir-dns-publik).
 
@@ -138,10 +138,22 @@ Environment variables (see [`internal/config/config.go`](internal/config/config.
 ## CLI
 
 ```bash
+gosite status                                      # nginx, server, and site counts
+gosite doctor                                      # find broken configs, expired certificates, dead upstreams
+gosite site list
+gosite site create shop.example.com --proxy http://shop:3000
+gosite site config set shop.example.com --file new.conf --dry-run
+gosite ssl issue shop.example.com
+gosite help --json                                 # every command, for scripts and agents
+
 gosite serve     # Start HTTPS API server
 gosite init      # First-boot storage initialization
 gosite migrate   # Apply SQL migrations
 ```
+
+It works on the same nginx files as the panel, with JSON output, fixed exit codes, and `--dry-run`. See [docs/guides/cli.md](docs/guides/cli.md) ([Indonesia](docs/guides/cli_id.md)).
+
+Websites live in the nginx config files, not in SQLite. Coming from an older version? Read [the upgrade note](docs/operations/upgrade-nginx-source.md) ([Indonesia](docs/operations/upgrade-nginx-source_id.md)).
 
 ## API
 
