@@ -3,7 +3,7 @@
     {
       "plugin_id": "gosite/mcp",
       "name": "GoSite MCP",
-      "description": "Official stdio MCP bridge — dynamic tools from integration token scopes",
+      "description": "Lets AI agents use this server over MCP, with a token per agent and only the scopes you pick",
       "vendor": "gosite",
       "bundled": true,
       "source": {
