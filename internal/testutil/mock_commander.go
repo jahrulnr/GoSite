@@ -21,6 +21,9 @@ type MockCommander struct {
 	// receives the path of the config under test.
 	NginxTest func(confPath string) string
 
+	// ShellFail, when set, makes jobs fail with this error output.
+	ShellFail string
+
 	// Stdout is returned for generic commands.
 	Stdout string
 }
@@ -53,6 +56,7 @@ func (m *MockCommander) Run(ctx context.Context, name string, args ...string) (c
 	nginxTestFail := m.NginxTestFail
 	nginxTest := m.NginxTest
 	stdout := m.Stdout
+	shellFail := m.ShellFail
 	m.mu.Unlock()
 
 	if err != nil {
@@ -60,6 +64,9 @@ func (m *MockCommander) Run(ctx context.Context, name string, args ...string) (c
 	}
 	if name == "nginx" && contains(args, "reload") && reloadErr != nil {
 		return contracts.CommandResult{Stderr: reloadErr.Error(), ExitCode: 1}, reloadErr
+	}
+	if name == "sh" && shellFail != "" {
+		return contracts.CommandResult{Stderr: shellFail, ExitCode: 1}, nil
 	}
 	out := stdout
 	if name == "nginx" && contains(args, "-t") {

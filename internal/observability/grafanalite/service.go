@@ -104,6 +104,19 @@ func (s *Service) TopSites(ctx context.Context, rangeSpec string, limit int) ([]
 	return out, nil
 }
 
+// SiteTotals returns the totals of every site in a range, busiest first.
+func (s *Service) SiteTotals(ctx context.Context, rangeSpec string) ([]sqlite.TrafficBucket, error) {
+	from, to, _, err := parseRange(rangeSpec, s.nowFn())
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.metrics.TopSites(ctx, from, to, 10_000)
+	if err != nil {
+		return nil, apperror.Wrap(apperror.CodeDatabase, "traffic totals", err)
+	}
+	return rows, nil
+}
+
 // StatusCodes returns aggregated status code families.
 func (s *Service) StatusCodes(ctx context.Context, rangeSpec, site string) (StatusCodesResponse, error) {
 	from, to, _, err := parseRange(rangeSpec, s.nowFn())

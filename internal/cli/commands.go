@@ -92,6 +92,14 @@ func commands() []command {
 		{name: "cron update", args: "ID", summary: "Change a cron job", mutates: true, run: cronUpdate, minArgs: 1, maxArgs: 1, flags: cronFlags},
 		{name: "cron delete", args: "ID", summary: "Delete a cron job", mutates: true, run: cronDelete, minArgs: 1, maxArgs: 1},
 		{name: "cron run", args: "ID", summary: "Run a cron job now and print its output", mutates: true, run: cronRun, minArgs: 1, maxArgs: 1},
+
+		{name: "mcp", summary: "Serve AI agents over the Model Context Protocol on stdin and stdout", run: runMCP,
+			detail: "Meant to be started by the agent: docker exec -i gosite gosite mcp\n" +
+				"Read-only unless --allow-changes is given. Even then every change is shown first and needs a second call.",
+			flags: func(c *call) { c.boolFlag("allow-changes", "offer the tools that change the server") }},
+		{name: "skill show", args: "[TOPIC]", summary: "Print the guide for AI agents", run: skillShow, maxArgs: 1},
+		{name: "skill export", summary: "Write the guide as a skill folder, in tar format", run: skillExport,
+			detail: "For agents that read skills from files: docker exec gosite gosite skill export | tar -xC ~/.agents/skills"},
 	}
 }
 

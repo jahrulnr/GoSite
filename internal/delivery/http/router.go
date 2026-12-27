@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	dockerinfra "github.com/jahrulnr/gosite/internal/infra/docker"
 	"github.com/jahrulnr/gosite/internal/infra/job"
 	"github.com/jahrulnr/gosite/internal/infra/nginx"
+	"github.com/jahrulnr/gosite/internal/mcpserver"
 	"github.com/jahrulnr/gosite/internal/observability/grafanalite"
 	"github.com/jahrulnr/gosite/internal/observability/nginxlite"
 	"github.com/jahrulnr/gosite/internal/observability/splunklite"
@@ -26,6 +28,7 @@ import (
 	cronsvc "github.com/jahrulnr/gosite/internal/service/cron"
 	"github.com/jahrulnr/gosite/internal/service/database"
 	dockersvc "github.com/jahrulnr/gosite/internal/service/docker"
+	"github.com/jahrulnr/gosite/internal/service/doctor"
 	filessvc "github.com/jahrulnr/gosite/internal/service/files"
 	"github.com/jahrulnr/gosite/internal/service/logs"
 	mountsvc "github.com/jahrulnr/gosite/internal/service/mount"
@@ -252,11 +255,44 @@ func NewRouter(cfg config.Config, db *sql.DB) *gin.Engine {
 		gin.WrapF(integrationTokenHandler.Self),
 	)
 
+	mcpSvc := &mcpserver.Service{
+		Nginx: ngx, Sites: sites, SSL: sslSvc, Cron: cronSvc, Jobs: jobRepo, Worker: worker, Logs: logsSvc,
+		// An agent should see what nginx rejects, not have it commented out.
+		Website: website.NewService(sites, ngx, cfg.WebPath, website.WithHookBus(pluginDispatcher), website.WithAutoRepair(false)),
+		Doctor:  &doctor.Service{Nginx: ngx, Sites: sites, SSL: sslSvc, Version: cfg.AppVersion},
+		Metrics: grafanaSvc, System: systemSvc, Docker: dockerService,
+		Audit: splunklite.NewAuditWriter(auditRepo), History: auditRepo, WebRoot: cfg.WebPath, Version: cfg.AppVersion,
+	}
+	// Outside /api/v1, because its basic auth and the bearer token would use
+	// the same header.
+	engine.Any("/mcp", gin.WrapH(mcpSvc.Handler(mcpAccess(integrationTokenSvc))))
+
 	if cfg.FEEmbed {
 		frontend.Register(engine, frontend.DistFS)
 	}
 
 	return engine
+}
+
+// mcpAccess turns the token of a request into what its holder may do.
+func mcpAccess(tokens *pluginsvc.IntegrationTokenService) func(*http.Request) (mcpserver.Access, error) {
+	return func(r *http.Request) (mcpserver.Access, error) {
+		token, err := tokens.Authenticate(r.Context(), middleware.AccessTokenFromRequest(r))
+		if err != nil {
+			return mcpserver.Access{}, err
+		}
+		ip := middleware.ClientIP(r)
+		label := token.Row.Label
+		if label == "" {
+			label = token.Row.ID
+		}
+		return mcpserver.Access{
+			Scopes: token.Scopes, Actor: "mcp:" + label,
+			Meta:  map[string]any{"token_id": token.Row.ID, "client_ip": ip},
+			OnUse: func(tool string) { tokens.RecordUse(context.WithoutCancel(r.Context()), token.Row.ID, "/mcp/"+tool, ip) },
+			Grant: "the operator adds scopes to this token in the panel, page MCP Integration",
+		}, nil
+	}
 }
 
 func registerDashboardRoutes(api *gin.RouterGroup, h *handler.DashboardHandler, tokens *pluginsvc.IntegrationTokenService) {
