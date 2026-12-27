@@ -11,7 +11,7 @@ Satu container Docker menjalankan **dua listener independen**. Traffic panel **t
 | `nginx` | `80`, `443` | **Edge website** — vhost `active.d/` + welcome `/www` |
 | `gosite serve` | `8080` (prod: `1100→8080`) | **Panel kontrol** — REST `/api/v1`, SPA, job worker, watchdog nginx |
 
-**Pemisahan traffic** (`compose.yml`, `compose.prod.yml`, `compose.bangunsoft.yml`):
+**Pemisahan traffic** (`compose.yml`, `compose.prod.yml`):
 
 - Pengguna panel → **`https://<host>:8080`** (atau `:1100` di BangunSoft) → langsung ke `gosite`.
 - Pengunjung website → **`:80` / `:443`** → hanya nginx (static atau `proxy_pass`).

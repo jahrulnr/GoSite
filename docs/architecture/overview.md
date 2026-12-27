@@ -11,7 +11,7 @@ One Docker container runs **two independent listeners**. They do **not** proxy t
 | `nginx` | `80`, `443` (+ UDP/QUIC) | **Website edge** — `active.d/` vhosts + default welcome under `/www` |
 | `gosite serve` | `8080` (prod: `1100→8080`) | **Control panel** — REST `/api/v1`, embedded SPA, job worker, nginx watchdog |
 
-**Traffic split** (`compose.yml`, `compose.prod.yml`, `compose.bangunsoft.yml`):
+**Traffic split** (`compose.yml`, `compose.prod.yml`):
 
 - Panel users → **`https://<host>:8080`** (or `:1100` on BangunSoft) → `gosite` directly.
 - Website visitors → **`:80` / `:443`** → nginx only (static or `proxy_pass` upstream).

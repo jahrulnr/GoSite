@@ -9,7 +9,7 @@ services:
     mem_limit: 512m
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:8080"]
+      test: ["CMD", "curl", "--fail", "-k", "https://localhost:8080"]
       interval: 30s
       timeout: 10s
       start_period: 60s

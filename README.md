@@ -105,7 +105,7 @@ Default login (seeded by `gosite init` on first boot):
 | Basic auth | `admin` / `admin` |
 | Panel login | `admin@demo.com` / `123456` |
 
-> **Ports:** Panel = published `8080` (BangunSoft prod: `1100→8080`). Websites = nginx `80/443`. See [docs/architecture/overview.md](docs/architecture/overview.md) and `compose.bangunsoft.yml`.
+> **Ports:** Panel = published `8080` (BangunSoft prod: `1100→8080`). Websites = nginx `80/443`. See [docs/architecture/overview.md](docs/architecture/overview.md) and `compose.prod.yml`.
 
 > On networks that block public DNS (e.g. some ISP resolvers), `make build-docker` uses `--network=host` so image pulls use the host resolver. See [docs/README.md](docs/README.md#build-docker-di-jaringan-isp-yang-memblokir-dns-publik).
 
