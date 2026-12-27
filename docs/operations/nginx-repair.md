@@ -1,16 +1,18 @@
 # Nginx Auto-Repair (Fallback)
 
-GoSite runs `nginx -t` **before every reload** and, on failure, applies safe automatic fixes based on error messages (file + line). This prevents the panel or boot from leaving nginx with a broken config.
+GoSite runs `nginx -t` **before every reload**. In the panel and at boot, a failure applies safe automatic fixes based on error messages (file + line). This prevents the panel or boot from leaving nginx with a broken config.
 
 ## When it runs
 
 | Trigger | Code location |
 |---------|---------------|
 | `POST /api/v1/nginx/reload` | `internal/infra/nginx/service.go` → `Reload()` |
-| Website toggle, nginx config update, manual SSL, etc. | All callers of `nginx.Service.Reload()` |
+| Website changes in the panel, when a file is already broken | `internal/infra/nginx/change.go` → `Apply()` |
 | Plugin hooks before nginx reload | `infra/nginx` → `nginx.before_reload` / `nginx.after_reload` ([plugin-platform](../architecture/plugin-platform.md)) |
 | Container boot | `config/start.sh` → `gosite nginx-repair` |
-| Manual | `gosite nginx-repair` |
+| Manual | `gosite nginx repair`, or the older `gosite nginx-repair` |
+
+The [command line](../guides/cli.md) never repairs on its own. A script should see the error, so repair is opt-in there.
 
 Reload flow:
 
@@ -86,14 +88,7 @@ gosite nginx-repair: applied 1 fix(es), configuration ok
 
 ## Relationship with website validate
 
-`POST /websites/validate` **does not** write to `site.d`. Vhost test uses temporary files:
-
-1. Render template to `/tmp/nginx-site-test-{domain}-{nano}.conf`
-2. Clone `webconfig/nginx.conf`, replace `site.d/*.conf` include with **absolute** temp path
-3. `nginx -t -c /tmp/nginx-test-{nano}.conf`
-4. Delete temp files
-
-See [sequences/07-website-nginx-config.md](./sequences/07-website-nginx-config.md).
+`POST /websites/validate` writes nothing to `site.d`. It tests a temporary copy of the live config, see [sequences/07-website-nginx-config.md](../sequences/07-website-nginx-config.md).
 
 ## Code
 

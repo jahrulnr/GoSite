@@ -13,7 +13,8 @@ Dua jalur: **Certbot otomatis** (job + SSE) dan **upload manual**.
 | `ssl/live/default/cert.pem` | Self-signed boot default |
 | `ssl/live/{domain}/cert.pem` | Placeholder saat website create (Gosite) |
 | `ssl/live/{domain}/fullchain.pem` | Let's Encrypt (setelah certbot) |
-| `ssl/archive/{domain}/` | Archive manual / certbot |
+| `ssl/archive/{domain}/` | Archive certbot |
+| `ssl/manual/{domain}/` | Sertifikat yang di-upload, tidak pernah disentuh certbot |
 
 **Konflik umum:** placeholder Gosite (`cert.pem` + `key.pem` sebagai file biasa) memblokir Certbot karena `/etc/letsencrypt/live/{domain}/` sudah ada tetapi bukan lineage LE (`CertStorageError: live directory exists`).
 
@@ -55,20 +56,16 @@ sequenceDiagram
 ### Command
 
 ```bash
-certbot --non-interactive --agree-tos --register-unsafely-without-email --nginx -d {domain}
+certbot --non-interactive --agree-tos --register-unsafely-without-email --nginx --no-redirect -d {domain}
 ```
 
 ### `prepareForCertbot` (sebelum job di-queue)
 
 Agar `nginx -t` dan Certbot tidak gagal:
 
-1. Jika `ssl/live/{domain}/` berisi placeholder (`cert.pem` + `key.pem`, tanpa `fullchain.pem` LE):
-2. Ganti `ssl_certificate` di `site.d` → path **default** self-signed
-3. `UpdateSiteConfig` + `Reload`
-4. Hapus direktori `ssl/live/{domain}/` placeholder
-5. Baru enqueue Certbot — lineage LE bisa dibuat bersih
-
-Tanpa langkah 2–3, menghapus placeholder saja membuat `nginx -t` gagal (cert path mengarah ke file yang tidak ada).
+1. Kalau `ssl/live/{domain}/` berisi placeholder, site pindah ke sertifikat **default**, nginx reload, lalu placeholder dihapus.
+2. Kalau isinya sertifikat yang di-upload dari versi lama, pasangan itu pindah ke `ssl/manual/{domain}/` dan tetap dipakai sampai certbot berhasil.
+3. Setelah itu certbot bisa membuat lineage-nya sendiri di `live/{domain}/`. Job memegang lock config selama certbot mengedit file nginx.
 
 ### Job worker
 
@@ -89,23 +86,19 @@ sequenceDiagram
     participant NGX as nginx.Service
 
     User->>Svc: { public, private } PEM
-    Svc->>Svc: validatePEM
-    alt site.d belum ada
-        Svc->>Svc: write archive + live cert.pem/key.pem
-        Svc->>NGX: WriteSiteConfig dengan ssl directives
-    else site.d ada
-        Svc->>Svc: overwrite path dari config
-        Svc->>NGX: UpdateSiteConfig
-    end
-    Svc->>NGX: Reload
-    Svc->>Svc: UPDATE websites.ssl = true
+    Svc->>Svc: check that key and certificate match
+    Svc->>Svc: write ssl/manual/{domain}/fullchain.pem and privkey.pem
+    Svc->>NGX: point the site at them, test, reload
+    Note over Svc,NGX: on failure the old pair comes back
 ```
+
+Site tanpa listener TLS ditolak dengan pesan yang jelas, bukan menyimpan file yang tidak pernah dibaca nginx.
 
 ## C. Status SSL
 
 **API:** `GET /api/v1/websites/{id}/ssl`
 
-Membaca path dari `site.d/{domain}.conf` (`ParseCertPaths`), load PEM dari disk, hitung expiry.
+Membaca path sertifikat dari config site lalu mengembalikan sertifikat, penerbit, nama domain, dan masa berlaku. Private key tidak pernah dikembalikan.
 
 ## Renewal otomatis (cron default)
 
@@ -123,6 +116,10 @@ Dijalankan oleh cron scheduler Go (`run_every: day`), bukan Laravel queue.
 | Stream putus, `status=pending` | Job tidak di-enqueue ke worker | Pastikan build terbaru (fix `worker.Enqueue`) |
 | `nginx -t` gagal sebelum certbot | Cert path mengarah ke file terhapus | `prepareForCertbot` swap ke default dulu |
 | Certbot sukses tapi browser warning | Masih self-signed / DNS salah | Cek `ssl_certificate` path di site.d sudah ke `fullchain.pem` |
+
+## CLI
+
+`gosite ssl list` · `ssl show SITE` · `ssl issue SITE` · `ssl import SITE --cert FILE --key FILE`. Lihat [cli_id.md](../guides/cli_id.md).
 
 ## API ringkas
 

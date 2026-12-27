@@ -138,10 +138,22 @@ Environment variables (see [`internal/config/config.go`](internal/config/config.
 ## CLI
 
 ```bash
+gosite status                                      # nginx, server, and site counts
+gosite doctor                                      # find broken configs, expired certificates, dead upstreams
+gosite site list
+gosite site create shop.example.com --proxy http://shop:3000
+gosite site config set shop.example.com --file new.conf --dry-run
+gosite ssl issue shop.example.com
+gosite help --json                                 # every command, for scripts and agents
+
 gosite serve     # Start HTTPS API server
 gosite init      # First-boot storage initialization
 gosite migrate   # Apply SQL migrations
 ```
+
+It works on the same nginx files as the panel, with JSON output, fixed exit codes, and `--dry-run`. See [docs/guides/cli.md](docs/guides/cli.md) ([Indonesia](docs/guides/cli_id.md)).
+
+Websites live in the nginx config files, not in SQLite. Coming from an older version? Read [the upgrade note](docs/operations/upgrade-nginx-source.md) ([Indonesia](docs/operations/upgrade-nginx-source_id.md)).
 
 ## API
 

@@ -76,8 +76,11 @@ Navigasi UI dari `GET /ui/meta`. Hook plugin sebelum side-effect nginx/SSL/job.
 | Modul | Paket | Tanggung jawab |
 |-------|-------|----------------|
 | `auth` | `internal/service/auth` | Session, lockscreen, basic auth |
+| `site` | `internal/service/site` | Membaca website dari file nginx, id dan label |
 | `website` | `internal/service/website` | CRUD, enable/disable, validate |
-| `nginx` | `internal/infra/nginx` | Test, reload, repair (infra website) |
+| `nginx` | `internal/infra/nginx` | Parser config, perubahan yang dites dan bisa dibatalkan, reload, repair |
+| `cli` | `internal/cli` | Command line di atas service yang sama |
+| `control` | `internal/control` | Socket lokal yang meneruskan hook dari CLI ke plugin |
 | `ssl` | `internal/service/ssl` | Certbot, manual PEM |
 | `cron` | `internal/service/cron` + `infra/job` | Cron + SSE |
 | `docker` | `internal/service/docker` | Container ops |
@@ -96,14 +99,16 @@ Navigasi UI dari `GET /ui/meta`. Hook plugin sebelum side-effect nginx/SSL/job.
 
 ## CLI
 
+`gosite status` · `doctor` · `site` · `nginx` · `ssl` · `cron` ([cli_id.md](../guides/cli_id.md))
+
 `gosite init` · `migrate` · `serve` · `nginx-repair` · `plugin list|resolve|install|catalog`
 
-## Nginx: draft vs aktif
+## Nginx: config vs aktif
 
 | Path | Peran |
 |------|-------|
-| `/storage/webconfig/site.d/{domain}.conf` | Draft vhost |
-| `/storage/webconfig/active.d/{domain}.conf` | Symlink saat `active=true` |
+| `/storage/webconfig/site.d/{conf}.conf` | Website itu sendiri. Dibaca di setiap request, tanpa salinan di SQLite |
+| `/storage/webconfig/active.d/{conf}.conf` | Symlink saat site aktif |
 | `/etc/nginx/nginx.conf` | Include `active.d/*.conf` |
 
 ## Path persisten

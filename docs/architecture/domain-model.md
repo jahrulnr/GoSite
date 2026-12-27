@@ -16,20 +16,23 @@ Entities and filesystem artifacts the Go backend must understand. **v1.3.1** inc
 
 Default seed: `admin@demo.com` / `123456`
 
-### `websites`
+### `site_meta`
+
+A website is its nginx config file. This table holds only what a file cannot.
 
 | Column | Type | Notes |
 |--------|------|-------|
-| id | int | PK |
-| name | string | Display label |
-| domain | string | nginx `server_name` |
-| path | string | document root (`/www/...`) |
-| type | string | `static` \| `proxy` (GoSite) |
-| upstream | string | Proxy upstream when `type=proxy` |
-| ssl | bool | SSL enabled flag (legacy) |
-| config | text | Extra config (rarely used) |
-| active | bool | Site enabled (`active.d` symlink) |
-| timestamps | | |
+| id | int | PK, stable id for the API |
+| conf | string | File name in `site.d` without `.conf`, unique |
+| label | string | Display name, empty means the domain |
+| seen | bool | False for a row carried over from an older version whose file has not been found |
+| created_at | datetime | |
+
+Domain, type, root, upstream, certificate, and state are read from the files on every request (`internal/service/site`).
+
+### `websites` (frozen)
+
+The table used before `site_meta`. Nothing reads it. It is kept for a downgrade, see [upgrade-nginx-source.md](../operations/upgrade-nginx-source.md).
 
 ### `cronjobs`
 
@@ -124,8 +127,10 @@ Not used by GoSite.
 
 ### Per-domain nginx vhost
 
-- **Draft:** `/storage/webconfig/site.d/{domain}.conf`
-- **Active:** `/storage/webconfig/active.d/{domain}.conf` → symlink to `site.d/`
+- **Config, source of truth:** `/storage/webconfig/site.d/{conf}.conf`
+- **Enabled:** `/storage/webconfig/active.d/{conf}.conf` → symlink to `site.d/`
+- **Backups:** `/storage/webconfig/backups/`
+- **Lock:** `/storage/webconfig/.gosite.lock`, held during every change
 - **Template:** `/storage/webconfig/site.conf` with placeholders `<domain>`, `<path>`, `<ssl_cert>`, `<ssl_key>`
 
 ### Per-domain SSL
@@ -133,6 +138,7 @@ Not used by GoSite.
 - Default: `/storage/webconfig/ssl/live/default/cert.pem` + `key.pem` (self-signed at boot)
 - Website create placeholder: `/storage/webconfig/ssl/live/{domain}/cert.pem` + `key.pem`
 - Let's Encrypt (after certbot): `live/{domain}/fullchain.pem`, `privkey.pem` (+ symlinks to `archive/`)
+- Uploaded certificate: `/storage/webconfig/ssl/manual/{domain}/`
 - **Symlink:** `/etc/letsencrypt` → `/storage/webconfig/ssl` (created by `gosite init`)
 
 Certbot refuses to create a lineage when `live/{domain}/` already exists as a Gosite placeholder. The SSL service runs `prepareForCertbot` before enqueue (see [sequences/08-website-ssl.md](./sequences/08-website-ssl.md)).
@@ -153,9 +159,9 @@ Certbot refuses to create a lineage when `live/{domain}/` already exists as a Go
 ```mermaid
 erDiagram
     users ||--o{ sessions : has
-    websites ||--|| site_config_file : generates
-    websites ||--o| active_symlink : enables
-    websites ||--o| ssl_certs : uses
+    site_config_file ||--o| site_meta : "id and label"
+    site_config_file ||--o| active_symlink : "enabled by"
+    site_config_file ||--o| ssl_certs : uses
     cronjobs ||--o{ job_runs : dispatches
     plugin_versions ||--o| plugin_configs : configures
 
@@ -164,11 +170,10 @@ erDiagram
         string email
         string password_hash
     }
-    websites {
+    site_meta {
         int id
-        string domain
-        string path
-        bool active
+        string conf
+        string label
     }
     cronjobs {
         int id
@@ -181,7 +186,7 @@ erDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Draft: create (DB + site.d config)
+    [*] --> Draft: create (site.d config)
     Draft --> Active: enable (symlink active.d)
     Active --> Disabled: disable (unlink active.d)
     Disabled --> Active: enable

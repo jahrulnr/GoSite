@@ -71,6 +71,18 @@ rewrite_links() {
     -e "s|](\\./reference/plugin-permissions_id\\.md)|](Plugin-permissions-id)|g" \
     -e "s|](\\./operations/nginx-repair\\.md)|](Nginx-auto-repair${suf})|g" \
     -e "s|](\\./operations/nginx-repair_id\\.md)|](Nginx-auto-repair-id)|g" \
+    -e "s|](\\./guides/cli\\.md)|](Command-line${suf})|g" \
+    -e "s|](\\./guides/cli_id\\.md)|](Command-line-id)|g" \
+    -e "s|](\\../guides/cli\\.md)|](Command-line${suf})|g" \
+    -e "s|](\\../guides/cli_id\\.md)|](Command-line-id)|g" \
+    -e "s|](docs/guides/cli\\.md)|](Command-line${suf})|g" \
+    -e "s|](docs/guides/cli_id\\.md)|](Command-line-id)|g" \
+    -e "s|](\\./operations/upgrade-nginx-source\\.md)|](Upgrade-nginx-source${suf})|g" \
+    -e "s|](\\./operations/upgrade-nginx-source_id\\.md)|](Upgrade-nginx-source-id)|g" \
+    -e "s|](\\../operations/upgrade-nginx-source\\.md)|](Upgrade-nginx-source${suf})|g" \
+    -e "s|](\\../operations/upgrade-nginx-source_id\\.md)|](Upgrade-nginx-source-id)|g" \
+    -e "s|](docs/operations/upgrade-nginx-source\\.md)|](Upgrade-nginx-source${suf})|g" \
+    -e "s|](docs/operations/upgrade-nginx-source_id\\.md)|](Upgrade-nginx-source-id)|g" \
     -e "s|](\\./guides/log-search\\.md)|](Log-search${suf})|g" \
     -e "s|](\\./guides/log-search_id\\.md)|](Log-search-id)|g" \
     -e "s|](\\./log-search\\.md)|](Log-search${suf})|g" \
@@ -332,7 +344,7 @@ build_home() {
       echo "| Area | Pages |"
       echo "|------|-------|"
       echo "| Architecture | [Architecture](Architecture) · [Container-startup](Container-startup) · [Panel-routing](Panel-routing) |"
-      echo "| Website & SSL | [Website-create](Website-create) · [Nginx-auto-repair](Nginx-auto-repair) · [SSL-and-Certbot](SSL-and-Certbot) |"
+      echo "| Website & SSL | [Command-line](Command-line) · [Website-create](Website-create) · [Nginx-auto-repair](Nginx-auto-repair) · [SSL-and-Certbot](SSL-and-Certbot) |"
       echo "| Operations | [Operations](Operations) · [Observability](Observability) · [Dashboard](Dashboard) |"
       echo "| Extensions | [Plugin-installer](Plugin-installer) · [Plugin-remote-distribution](Plugin-remote-distribution) · [Plugin-mcp](Plugin-mcp) · [Plugin-platform](Plugin-platform) · [templates](${BLOB}/plugins/_templates/) |"
       echo "| Reference | [API-reference](API-reference) · [Plugin-permissions](Plugin-permissions) · [Sequences-index](Sequences-index) · [Migration](Migration) |"
@@ -352,7 +364,7 @@ build_home() {
       echo "| Area | Halaman |"
       echo "|------|---------|"
       echo "| Arsitektur | [Architecture-id](Architecture-id) · [Container-startup-id](Container-startup-id) · [Panel-routing-id](Panel-routing-id) |"
-      echo "| Website & SSL | [Website-create-id](Website-create-id) · [Nginx-auto-repair-id](Nginx-auto-repair-id) · [SSL-and-Certbot-id](SSL-and-Certbot-id) |"
+      echo "| Website & SSL | [Command-line-id](Command-line-id) · [Website-create-id](Website-create-id) · [Nginx-auto-repair-id](Nginx-auto-repair-id) · [SSL-and-Certbot-id](SSL-and-Certbot-id) |"
       echo "| Operasi | [Operations-id](Operations-id) · [Observability-id](Observability-id) · [Dashboard-id](Dashboard-id) |"
       echo "| Ekstensi | [Plugin-installer-id](Plugin-installer-id) · [Plugin-remote-distribution-id](Plugin-remote-distribution-id) · [Plugin-mcp-id](Plugin-mcp-id) · [Plugin-platform-id](Plugin-platform-id) · [template](${BLOB}/plugins/_templates/) |"
       echo "| Referensi | [API-reference-id](API-reference-id) · [Plugin-permissions-id](Plugin-permissions-id) · [Sequences-index-id](Sequences-index-id) · [Migration-id](Migration-id) |"
@@ -372,6 +384,8 @@ export_lang() {
   copy_page "$(doc_path reference/api-inventory.md "$lang")" "$OUT/API-reference${suf}.md"
   copy_page "$(doc_path reference/plugin-permissions.md "$lang")" "$OUT/Plugin-permissions${suf}.md"
   copy_page "$(doc_path operations/nginx-repair.md "$lang")" "$OUT/Nginx-auto-repair${suf}.md"
+  copy_page "$(doc_path operations/upgrade-nginx-source.md "$lang")" "$OUT/Upgrade-nginx-source${suf}.md"
+  copy_page "$(doc_path guides/cli.md "$lang")" "$OUT/Command-line${suf}.md"
   copy_page "$(doc_path guides/log-search.md "$lang")" "$OUT/Log-search${suf}.md"
   copy_page "$(seq_path 02-tls-proxy.md "$lang")" "$OUT/Panel-routing${suf}.md"
   copy_page "$(seq_path 03-authentication.md "$lang")" "$OUT/Authentication${suf}.md"
@@ -446,6 +460,8 @@ write_sidebars() {
 - Website nginx config · [EN](Website-nginx-config) · [ID](Website-nginx-config-id)
 - Website delete · [EN](Website-delete) · [ID](Website-delete-id)
 - Nginx auto-repair · [EN](Nginx-auto-repair) · [ID](Nginx-auto-repair-id)
+- Command line · [EN](Command-line) · [ID](Command-line-id)
+- Upgrade to nginx files · [EN](Upgrade-nginx-source) · [ID](Upgrade-nginx-source-id)
 - SSL & Certbot · [EN](SSL-and-Certbot) · [ID](SSL-and-Certbot-id)
 
 ### Operations

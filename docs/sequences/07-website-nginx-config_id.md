@@ -1,76 +1,72 @@
 # Sequence: Edit Nginx Config
 
-Tiga level konfigurasi nginx di GoSite.
+**Status:** Implemented
 
-## A. Config per website
+File-nya adalah sumber kebenaran. gosite membacanya di setiap request dan tidak menyimpan salinan, jadi perubahan dari editor, panel, [command line](../guides/cli_id.md), atau certbot sama-sama berlaku.
 
-**API:** `PUT /api/v1/websites/{id}/nginx-config`
+## Cara setiap perubahan diterapkan
 
-```mermaid
-sequenceDiagram
-    actor User
-    participant API as WebsiteHandler
-    participant Svc as website.Service
-    participant NGX as nginx.Service
-
-    User->>API: PUT { config }
-    API->>Svc: UpdateNginxConfig(id, config)
-    Svc->>NGX: BackupSiteConfig
-    Svc->>NGX: WriteSiteConfig (site.d)
-    Svc->>NGX: TestConfig (temp file, tidak rewrite site.d)
-    alt test ok
-        Svc->>NGX: Reload (TestAndRepair + reload)
-        API-->>User: success
-    else test fail
-        Svc->>NGX: restore backup
-        API-->>User: NGINX_TEST_FAILED
-    end
-```
-
-## B. Default server config
-
-**API:** `GET/PUT /api/v1/nginx/default`  
-**File:** `/etc/nginx/http.d/default.conf`
-
-Alur: `TestDefaultConfig` (temp + clone nginx.conf) → write → `Reload`.
-
-## C. Global nginx.conf
-
-**API:** `GET/PUT /api/v1/nginx/global`  
-**File:** `/etc/nginx/nginx.conf`
-
-Sama: test raw content di temp → write → reload.
-
-## Nginx test per domain (`TestConfig`)
-
-Digunakan oleh: validate website, update site config, create (active).
+Semua perubahan ke `site.d` dan `active.d` lewat `nginx.Service.Apply`:
 
 ```mermaid
 flowchart LR
-    A[Render / input content] --> B[Write /tmp/nginx-site-test-*.conf]
-    B --> C[Clone webconfig/nginx.conf]
-    C --> D["Replace include site.d/*.conf → path temp absolut"]
-    D --> E["nginx -t -c /tmp/nginx-test-*.conf"]
-    E --> F[Delete temp files]
+    A[Lock] --> B[Copy the live tree with the change]
+    B --> C{nginx -t on the copy}
+    C -- fails --> X[Error, nothing changed]
+    C -- passes --> D[Back up the old files]
+    D --> E[Replace files one by one, atomically]
+    E --> F{Reload}
+    F -- fails --> U[Put the old files back]
+    F -- works --> G[Done]
 ```
 
-**Penting:** penggantian include harus memakai path **absolut** ke file temp. Mengganti hanya bagian `site.d/*.conf` menghasilkan path invalid (`/storage/webconfig//tmp/...`).
+- Lock-nya `/storage/webconfig/.gosite.lock`, dipakai bersama oleh panel, CLI, dan job certbot. Menunggu lebih dari 30 detik menghasilkan `BUSY`.
+- Tesnya mencakup semua site aktif bersama perubahan itu, ditambah config yang diubah kalau site-nya sedang nonaktif.
+- Backup masuk ke `/storage/webconfig/backups/`. `gosite site restore` mengembalikannya.
+- `nginx -s reload` hanya mengirim sinyal, jadi gosite menunggu sampai nginx menjalankan worker dengan config baru. Kalau nginx tetap memakai config lama, misalnya karena port sudah dipakai, perubahan dibatalkan dan alasannya dikembalikan sebagai `NGINX_RELOAD_FAILED`.
+- Kalau ada file lain yang sudah rusak, panel mencoba [perbaikan otomatis](../operations/nginx-repair_id.md). CLI mengembalikan `NGINX_ALREADY_BROKEN`.
 
-File test terisolasi: `config/webconfig/nginx.conf` — hanya memuat satu vhost, tanpa `http.d/default.conf`.
+## A. Satu website
 
-## Reload & auto-repair
+**API:** `GET/PUT /api/v1/websites/{id}/nginx-config`  
+**CLI:** `gosite site config get|set SITE`
 
-Setiap `Reload()` memanggil `TestAndRepair` pada config produksi penuh sebelum `nginx -s reload`. Lihat [nginx-repair.md](../operations/nginx-repair_id.md).
+`GET` mengembalikan teks dan `hash`. Kirim balik hash-nya saat `PUT`. Kalau file berubah di antaranya, jawabannya 409 `CONFIG_CHANGED`.
+
+Mengganti satu nilai lewat `PUT /websites/{id}` hanya mengubah nilai itu di dalam file. Komentar dan directive lain tetap. Ganti type butuh template, jadi config yang pernah diedit manual menghasilkan 409 `CONFIG_CUSTOMIZED` sampai request menyertakan `force`.
+
+## B. Server default
+
+**API:** `GET/PUT /api/v1/nginx/default`  
+**CLI:** `gosite nginx config get|set default`  
+**File:** `/etc/nginx/http.d/default.conf`
+
+## C. nginx.conf global
+
+**API:** `GET/PUT /api/v1/nginx/global`  
+**CLI:** `gosite nginx config get|set global`  
+**File:** `/etc/nginx/nginx.conf`
+
+B dan C memakai urutan yang sama: lock, tes salinan, backup, tulis, reload, batalkan kalau gagal.
+
+## Cara site dibaca
+
+| Field | Diambil dari |
+|-------|--------------|
+| `domain`, `aliases` | `server_name` di server block utama |
+| `type` | `proxy` kalau `location /` punya `proxy_pass`, `static` kalau punya `root`, selain itu `custom` |
+| `path`, `upstream` | `root` dan `proxy_pass` |
+| `ssl` | `ssl_certificate` |
+| `active` | Ada tidaknya file di `active.d` |
+| `problem` | Alasan file tidak bisa dibaca, misalnya kurung kurawal tidak ditutup |
 
 ## API ringkas
 
-| Method | Path | File target |
-|--------|------|-------------|
-| PUT | `/websites/{id}/nginx-config` | `site.d/{domain}.conf` |
-| GET | `/websites/{id}/nginx-config` | baca `site.d` |
-| PUT | `/nginx/default` | `http.d/default.conf` |
-| PUT | `/nginx/global` | `nginx.conf` |
-| POST | `/nginx/reload` | reload + repair |
-| POST | `/nginx/test` | test body arbitrary |
-
-Invariant: **test sebelum apply + rollback on failure** (update site config); **repair + test sebelum reload** (semua reload).
+| Method | Path | File |
+|--------|------|------|
+| GET, PUT | `/websites/{id}/nginx-config` | `site.d/{conf}.conf` |
+| POST | `/websites/{id}/nginx-config/test` | tidak ada, tes salinan |
+| GET, PUT | `/nginx/default` | `http.d/default.conf` |
+| GET, PUT | `/nginx/global` | `nginx.conf` |
+| POST | `/nginx/reload` | reload dengan repair |
+| POST | `/nginx/test` | tidak ada, tes salinan |

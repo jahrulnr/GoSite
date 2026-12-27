@@ -56,6 +56,10 @@ Response:
 ```
 
 Service:
-1. Update DB `active`
-2. Symlink/unlink `active.d`
-3. `nginx.Service.Reload()` → `TestAndRepair` + `nginx -s reload`
+1. Membaca status sekarang dari `active.d`
+2. Menambah atau menghapus link lewat jalur perubahan yang sama dengan edit lainnya ([07](./07-website-nginx-config_id.md))
+3. Reload, dan mengembalikan link kalau reload gagal
+
+File biasa di `active.d` adalah config yang ditaruh langsung oleh seseorang. Menonaktifkannya memindahkan file itu ke `site.d`, jadi tidak ada yang hilang.
+
+**CLI:** `gosite site enable SITE` · `gosite site disable SITE`

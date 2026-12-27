@@ -1,16 +1,18 @@
 # Nginx Auto-Repair (Fallback)
 
-GoSite menjalankan `nginx -t` **sebelum setiap reload** dan, jika gagal, mencoba perbaikan otomatis yang aman berdasarkan pesan error (file + baris). Ini mencegah panel atau boot meninggalkan nginx dalam keadaan config rusak.
+GoSite menjalankan `nginx -t` **sebelum setiap reload**. Di panel dan saat boot, kalau gagal, GoSite mencoba perbaikan otomatis yang aman berdasarkan pesan error (file + baris). Ini mencegah panel atau boot meninggalkan nginx dalam keadaan config rusak.
 
 ## Kapan dijalankan
 
 | Trigger | Lokasi kode |
 |---------|-------------|
 | `POST /api/v1/nginx/reload` | `internal/infra/nginx/service.go` → `Reload()` |
-| Toggle website, update nginx config, SSL manual, dll. | Semua pemanggil `nginx.Service.Reload()` |
+| Perubahan website di panel, saat ada file yang sudah rusak | `internal/infra/nginx/change.go` → `Apply()` |
 | Hook plugin sebelum reload nginx | `nginx.before_reload` / `nginx.after_reload` |
 | Boot container | `config/start.sh` → `gosite nginx-repair` |
-| Manual | `gosite nginx-repair` |
+| Manual | `gosite nginx repair`, atau `gosite nginx-repair` yang lama |
+
+[Command line](../guides/cli_id.md) tidak pernah memperbaiki sendiri. Script perlu melihat error-nya, jadi di sana repair harus diminta.
 
 Alur reload:
 
@@ -86,14 +88,7 @@ gosite nginx-repair: applied 1 fix(es), configuration ok
 
 ## Hubungan dengan Validate website
 
-`POST /websites/validate` **tidak** menulis ke `site.d`. Test vhost memakai file temporer:
-
-1. Render template ke `/tmp/nginx-site-test-{domain}-{nano}.conf`
-2. Clone `webconfig/nginx.conf`, ganti include `site.d/*.conf` → path temp **absolut**
-3. `nginx -t -c /tmp/nginx-test-{nano}.conf`
-4. Hapus file temp
-
-Lihat [sequences/07-website-nginx-config.md](./sequences/07-website-nginx-config_id.md)).
+`POST /websites/validate` tidak menulis apa pun ke `site.d`. Yang dites adalah salinan sementara dari config yang sedang jalan, lihat [sequences/07-website-nginx-config_id.md](../sequences/07-website-nginx-config_id.md).
 
 ## Kode
 

@@ -18,7 +18,7 @@ sequenceDiagram
     UI->>H: GET /database/tables
     H->>Svc: ListTables()
     Svc->>DB: sqlite_master
-    H-->>UI: ["users", "websites", "job_runs", ...]
+    H-->>UI: ["users", "site_meta", "job_runs", ...]
 
     User->>UI: Select table
     UI->>H: GET /database/tables/{name}?limit=&offset=
@@ -45,7 +45,7 @@ sequenceDiagram
 | Table | Contents |
 |-------|-----|
 | `users` | Admin panel |
-| `websites` | Vhost records |
+| `site_meta` | Website id and label, the rest is in the nginx files |
 | `cronjobs` | Scheduled commands |
 | `job_runs` | Certbot, cron, manual runs |
 | `sessions` | Auth sessions |

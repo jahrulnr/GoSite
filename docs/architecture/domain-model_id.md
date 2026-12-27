@@ -6,9 +6,17 @@ Ringkasan EN lengkap: [domain-model.md](./domain-model.md).
 
 ## Entitas database (SQLite)
 
-### `users`, `websites`, `cronjobs`, `settings`
+### `users`, `cronjobs`, `settings`
 
-Sama seperti legacy BangunSite. `websites` ditambah kolom GoSite: `type` (`static`|`proxy`), `upstream`.
+Sama seperti legacy BangunSite.
+
+### `site_meta`
+
+Website adalah file config nginx-nya. Tabel ini hanya berisi yang tidak bisa disimpan di file: `id`, `conf` (nama file di `site.d` tanpa `.conf`), `label`, `seen`, `created_at`. Domain, type, root, upstream, sertifikat, dan status dibaca dari file di setiap request (`internal/service/site`).
+
+### `websites` (dibekukan)
+
+Tabel sebelum `site_meta`. Tidak ada yang membacanya. Disimpan untuk kembali ke versi lama, lihat [upgrade-nginx-source_id.md](../operations/upgrade-nginx-source_id.md).
 
 ### `job_runs` (GoSite)
 
@@ -40,7 +48,8 @@ Config per versi + `secrets_encrypted`.
 
 ## Artefak filesystem
 
-- Vhost nginx: `site.d/` + `active.d/`
+- Vhost nginx: `site.d/` (sumber kebenaran) + `active.d/`, backup di `backups/`
+- Sertifikat upload: `/storage/webconfig/ssl/manual/{domain}/`
 - SSL: `/storage/webconfig/ssl/live/{domain}/`
 - Log: `/storage/logs/access-{domain}.log`, …
 - **Plugin:** `/storage/plugins/{plugin_id}/{version}/`

@@ -82,8 +82,11 @@ Before irreversible side effects (nginx reload, SSL issue, job run, Docker actio
 | Module | Package | Responsibility |
 |--------|---------|----------------|
 | `auth` | `internal/service/auth` | Session, lockscreen, basic auth gate |
+| `site` | `internal/service/site` | Reads websites from nginx files, id and label |
 | `website` | `internal/service/website` | CRUD, enable/disable, validate |
-| `nginx` | `internal/infra/nginx` | Test, reload, repair, vhost templates |
+| `nginx` | `internal/infra/nginx` | Config parser, tested changes with undo, reload, repair, templates |
+| `cli` | `internal/cli` | Command line over the same services |
+| `control` | `internal/control` | Local socket that passes hooks from the command line to plugins |
 | `ssl` | `internal/service/ssl` | Certbot job, manual PEM, prepare certbot |
 | `cron` | `internal/service/cron` + `infra/job` | Cron CRUD, manual run SSE |
 | `docker` | `internal/service/docker` | Container ops |
@@ -107,22 +110,23 @@ Before irreversible side effects (nginx reload, SSL issue, job run, Docker actio
 | `gosite init` | Storage layout, symlinks, migrate, demo seed |
 | `gosite migrate` | Apply SQL migrations only |
 | `gosite serve` | HTTP API + optional embedded SPA + in-process job worker |
+| `gosite site\|nginx\|ssl\|cron ...`, `status`, `doctor` | Operator and agent commands ([cli.md](../guides/cli.md)) |
 | `gosite nginx-repair` | `nginx -t` + safe auto-fix ([nginx-repair.md](../operations/nginx-repair.md)) |
 | `gosite plugin list\|resolve\|install\|catalog` | Operator CLI over the same install APIs ([sequence 20](../sequences/20-plugin-remote-distribution-impl.md)) |
 
 Boot order in production: `start.sh` → `init` → `nginx-repair` → `nginx` → `gosite serve`.
 
-## Nginx: draft vs active
+## Nginx: config vs enabled
 
 | Path | Role |
 |------|------|
-| `/storage/webconfig/site.d/{domain}.conf` | Draft vhost (always present after create) |
-| `/storage/webconfig/active.d/{domain}.conf` | Symlink to `site.d` when `active=true` |
+| `/storage/webconfig/site.d/{conf}.conf` | The website itself. Read on every request, no copy in SQLite |
+| `/storage/webconfig/active.d/{conf}.conf` | Symlink to `site.d` when the site is enabled |
 | `/etc/nginx/nginx.conf` | Includes `active.d/*.conf` (not `site.d`) |
 
 Production `nginx -t` loads **all** active vhosts + `http.d/default.conf`.
 
-Website validate uses isolated `config/webconfig/nginx.conf` (single vhost file, no side effects on `site.d`).
+Every change is tested on a copy of that whole set first ([07](../sequences/07-website-nginx-config.md)).
 
 ## Nginx observability (no Prometheus)
 
