@@ -21,6 +21,8 @@ var known = map[string]struct{}{
 	"mount:manage":     {},
 	"cron:read":        {},
 	"cron:write":       {},
+	"cron:manage":      {},
+	"logs:read":        {},
 	"jobs:read":        {},
 	"jobs:manage":      {},
 	"query:read":       {},

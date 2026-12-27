@@ -315,8 +315,9 @@ func registerWebsiteRoutes(api *gin.RouterGroup, h *handler.WebsiteHandler, toke
 	api.DELETE("/websites/:id", middleware.RequireScope("websites:write"), gin.WrapF(h.Delete))
 	api.PATCH("/websites/:id/toggle", middleware.RequireScope("websites:write"), gin.WrapF(h.Toggle))
 	api.GET("/websites/:id/nginx-config", middleware.RequireScope("websites:read"), gin.WrapF(h.GetNginxConfig))
-	api.PUT("/websites/:id/nginx-config", middleware.RequireScope("websites:write"), gin.WrapF(h.UpdateNginxConfig))
-	api.POST("/websites/:id/nginx-config/test", middleware.RequireScope("websites:read"), gin.WrapF(h.TestNginxConfig))
+	// Raw config text can do anything nginx can, so a token needs both scopes.
+	api.PUT("/websites/:id/nginx-config", middleware.RequireScope("websites:write"), middleware.RequireScope("nginx:manage"), gin.WrapF(h.UpdateNginxConfig))
+	api.POST("/websites/:id/nginx-config/test", middleware.RequireScope("websites:write"), middleware.RequireScope("nginx:manage"), gin.WrapF(h.TestNginxConfig))
 	_ = tokens
 }
 

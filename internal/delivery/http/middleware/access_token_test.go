@@ -132,3 +132,35 @@ func TestRequireScope_AllowsCronReadForAccessToken(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
+
+func TestCheckScope(t *testing.T) {
+	t.Parallel()
+	tokens, plaintext := setupAccessTokenMiddleware(t)
+	var got error
+	router := gin.New()
+	router.POST("/x", middleware.RequireSessionOrAccessToken(auth.NewService(nil, auth.NewStore(0)), tokens), func(c *gin.Context) {
+		assert.NoError(t, middleware.CheckScope(c.Request.Context(), "system:read"))
+		got = middleware.CheckScope(c.Request.Context(), "nginx:manage")
+	})
+	req := httptest.NewRequest(http.MethodPost, "/x", nil)
+	req.Header.Set("X-Gosite-Access-Token", plaintext)
+	router.ServeHTTP(httptest.NewRecorder(), req)
+	assert.ErrorContains(t, got, "nginx:manage")
+
+	assert.NoError(t, middleware.CheckScope(context.Background(), "nginx:manage"), "a panel session has no scopes")
+}
+
+func TestAccessTokenFromRequest(t *testing.T) {
+	t.Parallel()
+	for header, want := range map[[2]string]string{
+		{"Authorization", "Bearer gs_pat_x"}:    "gs_pat_x",
+		{"Authorization", "bearer gs_pat_x"}:    "gs_pat_x",
+		{"Authorization", "Basic YTpi"}:         "",
+		{"X-Gosite-Access-Token", " gs_pat_y "}: "gs_pat_y",
+		{"X-Other", "z"}:                        "",
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		req.Header.Set(header[0], header[1])
+		assert.Equal(t, want, middleware.AccessTokenFromRequest(req), header)
+	}
+}

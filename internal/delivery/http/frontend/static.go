@@ -31,7 +31,8 @@ func Register(engine *gin.Engine, dist fs.FS) {
 			return
 		}
 		path := c.Request.URL.Path
-		if strings.HasPrefix(path, "/api") {
+		// Clients that look for metadata must get a clear no, not the app.
+		if strings.HasPrefix(path, "/api") || strings.HasPrefix(path, "/.well-known/") {
 			c.Status(http.StatusNotFound)
 			return
 		}
