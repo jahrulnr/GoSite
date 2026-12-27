@@ -15,16 +15,6 @@ type stubRunner struct {
 
 func (s *stubRunner) Test(ctx context.Context) error          { return nil }
 func (s *stubRunner) Reload(ctx context.Context) error        { s.reloadCalled = true; return nil }
-func (s *stubRunner) WriteSiteConfig(ctx context.Context, domain, content string) error {
-	return nil
-}
-func (s *stubRunner) ReadSiteConfig(ctx context.Context, domain string) (string, error) {
-	return "", nil
-}
-func (s *stubRunner) BackupSiteConfig(ctx context.Context, domain string) (string, error) {
-	return "", nil
-}
-
 func TestNoopReloadRunner_SkipsReload(t *testing.T) {
 	inner := &stubRunner{}
 	runner := nginx.NewNoopReloadRunner(inner)

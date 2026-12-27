@@ -12,6 +12,7 @@ import (
 	"github.com/jahrulnr/gosite/internal/infra/job"
 	"github.com/jahrulnr/gosite/internal/infra/nginx"
 	"github.com/jahrulnr/gosite/internal/repository/sqlite"
+	"github.com/jahrulnr/gosite/internal/service/site"
 	"github.com/jahrulnr/gosite/internal/service/ssl"
 	"github.com/jahrulnr/gosite/internal/service/website"
 	"github.com/stretchr/testify/require"
@@ -19,18 +20,19 @@ import (
 
 // TestStack bundles SA-4 services for integration tests.
 type TestStack struct {
-	Root        string
-	Storage     string
-	WebRoot     string
-	DB          *sql.DB
-	WebsiteRepo *sqlite.WebsiteRepository
-	JobRepo     *sqlite.JobRepository
-	Cmd         *MockCommander
-	Nginx       *nginx.Service
-	Runner      *nginx.Runner
-	Worker      *job.Worker
-	WebsiteSvc  *website.Service
-	SSLSvc      *ssl.Service
+	Root       string
+	Storage    string
+	WebRoot    string
+	DB         *sql.DB
+	Sites      *site.Registry
+	SiteMeta   *sqlite.SiteMetaRepository
+	JobRepo    *sqlite.JobRepository
+	Cmd        *MockCommander
+	Nginx      *nginx.Service
+	Runner     *nginx.Runner
+	Worker     *job.Worker
+	WebsiteSvc *website.Service
+	SSLSvc     *ssl.Service
 }
 
 // SetupTestStack creates temp storage, migrates DB, and wires nginx/website/ssl services.
@@ -82,12 +84,11 @@ func SetupTestStack(t *testing.T) *TestStack {
 		SSLDefaultDir: sslDefault,
 	}
 	runner := nginx.NewRunner(cmd, nginx.RunnerConfig{
-		SiteDDir:   paths.SiteD,
-		BackupsDir: paths.Backups,
-		NginxConf:  paths.GlobalConf,
+		NginxConf: paths.GlobalConf,
 	})
 	ngx := nginx.NewService(runner, cmd, paths)
-	websiteRepo := sqlite.NewWebsiteRepository(db)
+	meta := sqlite.NewSiteMetaRepository(db)
+	sites := site.NewRegistry(ngx, meta)
 	jobRepo := sqlite.NewJobRepository(db)
 
 	worker := job.NewWorker(jobRepo, cmd, 32)
@@ -95,18 +96,19 @@ func SetupTestStack(t *testing.T) *TestStack {
 	t.Cleanup(worker.Stop)
 
 	return &TestStack{
-		Root:        root,
-		Storage:     storage,
-		WebRoot:     webRoot,
-		DB:          db,
-		WebsiteRepo: websiteRepo,
-		JobRepo:     jobRepo,
-		Cmd:         cmd,
-		Nginx:       ngx,
-		Runner:      runner,
-		Worker:      worker,
-		WebsiteSvc:  website.NewService(websiteRepo, ngx, webRoot),
-		SSLSvc:      ssl.NewService(websiteRepo, jobRepo, ngx, worker),
+		Root:       root,
+		Storage:    storage,
+		WebRoot:    webRoot,
+		DB:         db,
+		Sites:      sites,
+		SiteMeta:   meta,
+		JobRepo:    jobRepo,
+		Cmd:        cmd,
+		Nginx:      ngx,
+		Runner:     runner,
+		Worker:     worker,
+		WebsiteSvc: website.NewService(sites, ngx, webRoot),
+		SSLSvc:     ssl.NewService(sites, jobRepo, ngx, worker),
 	}
 }
 
@@ -158,4 +160,16 @@ func copyFile(src, dst string) error {
 	defer out.Close()
 	_, err = io.Copy(out, in)
 	return err
+}
+
+// WriteSite puts a hand-made config in site.d, bypassing gosite.
+func (s *TestStack) WriteSite(t *testing.T, conf, content string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(s.Nginx.Paths().SiteD, conf+".conf"), []byte(content), 0o644))
+}
+
+// ReadSite returns the config stored in site.d.
+func (s *TestStack) ReadSite(conf string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(s.Nginx.Paths().SiteD, conf+".conf"))
+	return string(data), err
 }

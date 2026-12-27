@@ -6,7 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jahrulnr/gosite/internal/repository/sqlite"
+	"github.com/jahrulnr/gosite/internal/infra/nginx"
+	"github.com/jahrulnr/gosite/internal/service/site"
 	"github.com/jahrulnr/gosite/internal/service/logs"
 	"github.com/jahrulnr/gosite/pkg/apperror"
 	"github.com/stretchr/testify/assert"
@@ -14,18 +15,18 @@ import (
 )
 
 type stubWebsites struct {
-	sites []sqlite.Website
+	sites []site.Site
 	err   error
 }
 
-func (s stubWebsites) List(_ context.Context) ([]sqlite.Website, error) {
+func (s stubWebsites) List(_ context.Context) ([]site.Site, error) {
 	return s.sites, s.err
 }
 
 func TestLogs_ListSites_IncludesDefault(t *testing.T) {
 	t.Parallel()
-	svc := logs.NewService(t.TempDir(), stubWebsites{sites: []sqlite.Website{
-		{Domain: "a.test", Name: "A"},
+	svc := logs.NewService(t.TempDir(), stubWebsites{sites: []site.Site{
+		{Name: "A", SiteInfo: nginx.SiteInfo{Domain: "a.test"}},
 	}})
 	out, err := svc.ListSites(context.Background())
 	require.NoError(t, err)

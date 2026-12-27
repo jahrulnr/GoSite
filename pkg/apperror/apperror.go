@@ -92,13 +92,13 @@ func defaultsFor(code Code) (int, string) {
 		return http.StatusForbidden, "forbidden"
 	case CodeNotFound, CodeDockerNotFound, CodeFileNotFound:
 		return http.StatusNotFound, "not found"
-	case CodeConflict, CodePathDuplicate:
+	case CodeConflict, CodePathDuplicate, CodeBusy, CodeConfigChanged, CodeConfigCustomized:
 		return http.StatusConflict, "conflict"
 	case CodeValidation, CodeInvalidInput, CodeDomainInvalid, CodePathInvalid,
 		CodePathIsFile, CodePathTraversal, CodeSSLInvalid, CodeCronInvalid,
 		CodeQueryInvalid, CodeTimeRangeInvalid:
 		return http.StatusBadRequest, "invalid request"
-	case CodeNginxTestFailed, CodeNginxReloadFailed, CodeSSLExpired, CodeMountFailed,
+	case CodeNginxTestFailed, CodeNginxReloadFailed, CodeNginxBroken, CodeConfigUnreadable, CodeSSLExpired, CodeMountFailed,
 		CodeJobFailed, CodeFileExecuteDisabled, CodePluginInvalid, CodePluginOperation:
 		return http.StatusUnprocessableEntity, "operation failed"
 	case CodeDatabase:

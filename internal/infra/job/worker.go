@@ -13,6 +13,13 @@ import (
 	"github.com/jahrulnr/gosite/pkg/apperror"
 )
 
+// TypeCertbot marks jobs in which certbot edits nginx config files.
+const TypeCertbot = "certbot"
+
+// Locker keeps other config changes out while a job runs. It returns the
+// function that releases the lock.
+type Locker func(ctx context.Context) (func(), error)
+
 // Worker executes queued job runs and exposes SSE streaming.
 type Worker struct {
 	jobs   *sqlite.JobRepository
@@ -21,6 +28,7 @@ type Worker struct {
 	queue  chan int64
 	stopCh chan struct{}
 	wg     sync.WaitGroup
+	locks  map[string]Locker
 }
 
 // Option configures job worker dependencies.
@@ -35,6 +43,11 @@ func WithHookBus(hooks contracts.HookBus) Option {
 	}
 }
 
+// WithLock holds lock while a job of the given type runs.
+func WithLock(jobType string, lock Locker) Option {
+	return func(w *Worker) { w.locks[jobType] = lock }
+}
+
 // NewWorker returns a job worker.
 func NewWorker(jobs *sqlite.JobRepository, cmd contracts.CommandRunner, buffer int, opts ...Option) *Worker {
 	if buffer <= 0 {
@@ -46,6 +59,7 @@ func NewWorker(jobs *sqlite.JobRepository, cmd contracts.CommandRunner, buffer i
 		hooks:  contracts.NoopHookBus{},
 		queue:  make(chan int64, buffer),
 		stopCh: make(chan struct{}),
+		locks:  map[string]Locker{},
 	}
 	for _, opt := range opts {
 		opt(worker)
@@ -90,25 +104,29 @@ func (w *Worker) loop(ctx context.Context) {
 		case <-w.stopCh:
 			return
 		case id := <-w.queue:
-			w.process(ctx, id)
+			w.Run(ctx, id, nil)
 		}
 	}
 }
 
-func (w *Worker) process(ctx context.Context, id int64) {
-	job, err := w.jobs.FindByID(ctx, id)
+// Run executes one job to completion. onChunk, when set, receives the output
+// as it arrives. The outcome is stored on the job row.
+func (w *Worker) Run(ctx context.Context, id int64, onChunk func(string)) {
+	// The outcome is recorded even when the run itself is cancelled.
+	db := context.WithoutCancel(ctx)
+	job, err := w.jobs.FindByID(db, id)
 	if err != nil {
 		return
 	}
 
 	command := strings.TrimSpace(job.Output)
 	if command == "" {
-		_ = w.jobs.Complete(ctx, id, sqlite.JobStatusFailed, "", "empty command")
+		_ = w.jobs.Complete(db, id, sqlite.JobStatusFailed, "", "empty command")
 		return
 	}
 
 	output := fmt.Sprintf("$ %s\n", command)
-	if err := w.jobs.MarkRunningWithOutput(ctx, id, output); err != nil {
+	if err := w.jobs.MarkRunningWithOutput(db, id, output); err != nil {
 		return
 	}
 	if _, err := w.hooks.Dispatch(ctx, "job.before_run", map[string]any{
@@ -116,8 +134,17 @@ func (w *Worker) process(ctx context.Context, id int64) {
 		"job_type": job.JobType,
 		"name":     job.Name,
 	}); err != nil {
-		_ = w.jobs.Complete(ctx, id, sqlite.JobStatusFailed, output, err.Error())
+		_ = w.jobs.Complete(db, id, sqlite.JobStatusFailed, output, err.Error())
 		return
+	}
+
+	if lock := w.locks[job.JobType]; lock != nil {
+		release, err := lock(ctx)
+		if err != nil {
+			_ = w.jobs.Complete(db, id, sqlite.JobStatusFailed, output, err.Error())
+			return
+		}
+		defer release()
 	}
 
 	var res contracts.CommandResult
@@ -127,7 +154,10 @@ func (w *Worker) process(ctx context.Context, id int64) {
 			if stream == "stderr" {
 				chunk = "[stderr] " + chunk
 			}
-			_ = w.jobs.AppendOutput(ctx, id, chunk)
+			_ = w.jobs.AppendOutput(db, id, chunk)
+			if onChunk != nil {
+				onChunk(chunk)
+			}
 		})
 	} else {
 		res, runErr = w.cmd.Run(ctx, "sh", "-c", command)
@@ -147,9 +177,9 @@ func (w *Worker) process(ctx context.Context, id int64) {
 			msg = runErr.Error()
 		}
 		if _, ok := w.cmd.(contracts.StreamingCommandRunner); ok {
-			_ = w.jobs.CompleteStatus(ctx, id, sqlite.JobStatusFailed, msg)
+			_ = w.jobs.CompleteStatus(db, id, sqlite.JobStatusFailed, msg)
 		} else {
-			_ = w.jobs.Complete(ctx, id, sqlite.JobStatusFailed, output, msg)
+			_ = w.jobs.Complete(db, id, sqlite.JobStatusFailed, output, msg)
 		}
 		_, _ = w.hooks.Dispatch(ctx, "job.on_failure", map[string]any{
 			"id":       job.ID,
@@ -160,9 +190,9 @@ func (w *Worker) process(ctx context.Context, id int64) {
 		return
 	}
 	if _, ok := w.cmd.(contracts.StreamingCommandRunner); ok {
-		_ = w.jobs.CompleteStatus(ctx, id, sqlite.JobStatusOK, "")
+		_ = w.jobs.CompleteStatus(db, id, sqlite.JobStatusOK, "")
 	} else {
-		_ = w.jobs.Complete(ctx, id, sqlite.JobStatusOK, output, "")
+		_ = w.jobs.Complete(db, id, sqlite.JobStatusOK, output, "")
 	}
 	_, _ = w.hooks.Dispatch(ctx, "job.after_run", map[string]any{
 		"id":       job.ID,

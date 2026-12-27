@@ -42,7 +42,7 @@ func TestDatabase_ListTables_WhitelistOnly(t *testing.T) {
 	result, err := svc.ListTables(context.Background())
 	require.NoError(t, err)
 	assert.Contains(t, result.Tables, "users")
-	assert.Contains(t, result.Tables, "websites")
+	assert.Contains(t, result.Tables, "site_meta")
 	assert.NotContains(t, result.Tables, "sqlite_sequence")
 	assert.NotEmpty(t, result.Path)
 }

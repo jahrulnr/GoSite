@@ -37,8 +37,6 @@ func NewServiceFromConfig(cfg config.Config, cmd contracts.CommandRunner, opts .
 	}
 	paths := PathsFromConfig(cfg)
 	baseRunner := NewRunner(cmd, RunnerConfig{
-		SiteDDir:   paths.SiteD,
-		BackupsDir: paths.Backups,
 		NginxConf:  paths.GlobalConf,
 	})
 	var runner contracts.NginxRunner = baseRunner

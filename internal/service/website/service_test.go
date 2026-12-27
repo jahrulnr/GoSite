@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jahrulnr/gosite/internal/repository/sqlite"
+	"github.com/jahrulnr/gosite/internal/service/site"
 	"github.com/jahrulnr/gosite/internal/service/website"
 	"github.com/jahrulnr/gosite/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -21,18 +21,18 @@ func TestCreate_StaticSite_ProvisionPathAndConfig(t *testing.T) {
 	ctx := context.Background()
 
 	path := filepath.Join(stack.WebRoot, "static-site")
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "static.example.com",
 		Path:   path,
-		Type:   sqlite.WebsiteTypeStatic,
+		Type:   site.TypeStatic,
 	})
 	require.NoError(t, err)
-	assert.NotZero(t, site.ID)
+	assert.NotZero(t, st.ID)
 
 	_, err = os.Stat(filepath.Join(path, "index.html"))
 	require.NoError(t, err)
 
-	cfg, err := stack.Nginx.ReadSiteConfig(ctx, site.Domain)
+	cfg, err := stack.ReadSite(st.Domain)
 	require.NoError(t, err)
 	assert.Contains(t, cfg, "root "+path)
 }
@@ -42,15 +42,15 @@ func TestCreate_ProxyType_UpstreamInConfig(t *testing.T) {
 	ctx := context.Background()
 
 	upstream := "http://127.0.0.1:9000"
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain:   "proxy.example.com",
 		Path:     filepath.Join(stack.WebRoot, "proxy-site"),
-		Type:     sqlite.WebsiteTypeProxy,
+		Type:     site.TypeProxy,
 		Upstream: upstream,
 	})
 	require.NoError(t, err)
 
-	cfg, err := stack.Nginx.ReadSiteConfig(ctx, site.Domain)
+	cfg, err := stack.ReadSite(st.Domain)
 	require.NoError(t, err)
 	assert.Contains(t, cfg, "set $backend "+upstream+";")
 	assert.Contains(t, cfg, "proxy_pass $backend;")
@@ -61,13 +61,13 @@ func TestDelete_CleanFalse_KeepsFiles(t *testing.T) {
 	ctx := context.Background()
 
 	path := filepath.Join(stack.WebRoot, "keep-files")
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "keep.example.com",
 		Path:   path,
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, stack.WebsiteSvc.Delete(ctx, site.ID, false))
+	require.NoError(t, deleteSite(stack, ctx, st.ID, false))
 
 	_, err = os.Stat(path)
 	require.NoError(t, err)
@@ -78,13 +78,13 @@ func TestDelete_CleanTrue_RemovesFiles(t *testing.T) {
 	ctx := context.Background()
 
 	path := filepath.Join(stack.WebRoot, "remove-files")
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "remove.example.com",
 		Path:   path,
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, stack.WebsiteSvc.Delete(ctx, site.ID, true))
+	require.NoError(t, deleteSite(stack, ctx, st.ID, true))
 
 	_, err = os.Stat(path)
 	require.Error(t, err)
@@ -94,7 +94,7 @@ func TestToggle_ReloadFail_Rollback(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "toggle.example.com",
 		Path:   filepath.Join(stack.WebRoot, "toggle"),
 		Active: false,
@@ -102,14 +102,14 @@ func TestToggle_ReloadFail_Rollback(t *testing.T) {
 	require.NoError(t, err)
 
 	stack.Cmd.ReloadErr = errors.New("reload failed")
-	_, err = stack.WebsiteSvc.Toggle(ctx, site.ID)
+	_, err = stack.WebsiteSvc.Toggle(ctx, st.ID)
 	require.Error(t, err)
 
-	updated, err := stack.WebsiteSvc.Get(ctx, site.ID)
+	updated, err := stack.WebsiteSvc.Get(ctx, st.ID)
 	require.NoError(t, err)
-	assert.False(t, updated.Active)
+	assert.False(t, updated.Enabled)
 
-	activePath := filepath.Join(stack.Nginx.Paths().ActiveD, site.Domain+".conf")
+	activePath := filepath.Join(stack.Nginx.Paths().ActiveD, st.Domain+".conf")
 	_, err = os.Lstat(activePath)
 	require.Error(t, err)
 
@@ -143,52 +143,52 @@ func TestTestNginxConfig_DoesNotWriteSiteD(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "test-nginx.example",
 		Path:   filepath.Join(stack.WebRoot, "test-nginx"),
-		Type:   sqlite.WebsiteTypeStatic,
+		Type:   site.TypeStatic,
 	})
 	require.NoError(t, err)
 
-	original, err := stack.Nginx.ReadSiteConfig(ctx, site.Domain)
+	original, err := stack.ReadSite(st.Domain)
 	require.NoError(t, err)
 
 	newContent := testutil.SampleNginxSiteConfig + "\n# dry-run marker"
-	require.NoError(t, stack.WebsiteSvc.TestNginxConfig(ctx, site.ID, newContent))
+	require.NoError(t, stack.WebsiteSvc.TestNginxConfig(ctx, st.ID, newContent))
 
-	got, err := stack.Nginx.ReadSiteConfig(ctx, site.Domain)
+	got, err := stack.ReadSite(st.Domain)
 	require.NoError(t, err)
-	assert.Equal(t, original, got, "TestNginxConfig must not write site.d")
+	assert.Equal(t, original, got, "TestNginxConfig must not write st.d")
 }
 
 func TestUpdateNginxConfig_BackupAndReload(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "nginxcfg.example.com",
 		Path:   filepath.Join(stack.WebRoot, "nginxcfg"),
 	})
 	require.NoError(t, err)
 
-	newCfg := strings.Replace(testutil.SampleNginxSiteConfig, "example.test", site.Domain, 1)
-	require.NoError(t, stack.WebsiteSvc.UpdateNginxConfig(ctx, site.ID, newCfg))
+	newCfg := strings.Replace(testutil.SampleNginxSiteConfig, "example.test", st.Domain, 1)
+	require.NoError(t, setConfig(stack, ctx, st.ID, newCfg))
 
 	backups, err := os.ReadDir(stack.Nginx.Paths().Backups)
 	require.NoError(t, err)
 	assert.NotEmpty(t, backups)
 }
 
-func TestList_SyncsSSLFromNginxConfig(t *testing.T) {
+func TestList_ReadsSSLFromNginxConfig(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "ssl-sync.example.com",
 		Path:   filepath.Join(stack.WebRoot, "ssl-sync"),
 	})
 	require.NoError(t, err)
-	require.False(t, site.SSL)
+	require.True(t, st.SSL(), "the template starts with a self-signed pair")
 
 	cfg := `server {
 	listen 443 ssl;
@@ -196,23 +196,23 @@ func TestList_SyncsSSLFromNginxConfig(t *testing.T) {
 	ssl_certificate /etc/letsencrypt/live/ssl-sync.example.com/fullchain.pem;
 	ssl_certificate_key /etc/letsencrypt/live/ssl-sync.example.com/privkey.pem;
 }`
-	require.NoError(t, stack.Nginx.WriteSiteConfig(ctx, site.Domain, cfg))
+	stack.WriteSite(t, st.Domain, cfg)
 
 	list, err := stack.WebsiteSvc.List(ctx)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
-	assert.True(t, list[0].SSL)
+	assert.True(t, list[0].SSL())
 
-	got, err := stack.WebsiteSvc.Get(ctx, site.ID)
+	got, err := stack.WebsiteSvc.Get(ctx, st.ID)
 	require.NoError(t, err)
-	assert.True(t, got.SSL)
+	assert.True(t, got.SSL())
 }
 
 func TestListAndGet(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	created, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	created, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "list.example.com",
 		Path:   filepath.Join(stack.WebRoot, "list"),
 	})
@@ -242,18 +242,18 @@ func TestToggle_EnablesSymlinkWhenActive(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "active-toggle.example.com",
 		Path:   filepath.Join(stack.WebRoot, "active-toggle"),
 		Active: false,
 	})
 	require.NoError(t, err)
 
-	toggled, err := stack.WebsiteSvc.Toggle(ctx, site.ID)
+	toggled, err := toggleSite(stack, ctx, st.ID)
 	require.NoError(t, err)
-	assert.True(t, toggled.Active)
+	assert.True(t, toggled.Enabled)
 
-	activePath := filepath.Join(stack.Nginx.Paths().ActiveD, site.Domain+".conf")
+	activePath := filepath.Join(stack.Nginx.Paths().ActiveD, st.Domain+".conf")
 	_, err = os.Lstat(activePath)
 	require.NoError(t, err)
 }
@@ -262,22 +262,21 @@ func TestUpdate_ChangesDomainAndConfig(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "before.example.com",
 		Path:   filepath.Join(stack.WebRoot, "before"),
 	})
 	require.NoError(t, err)
 
 	newPath := filepath.Join(stack.WebRoot, "after")
-	updated, err := stack.WebsiteSvc.Update(ctx, site.ID, website.UpdateInput{
-		Domain: "after.example.com",
-		Path:   newPath,
-		Active: true,
-	})
+	updated, err := updateSite(stack, ctx, st.ID, website.UpdateInput{
+		Domain: ptr("after.example.com"),
+		Path:   ptr(newPath),
+		Active: ptr(true)})
 	require.NoError(t, err)
 	assert.Equal(t, "after.example.com", updated.Domain)
 
-	cfg, err := stack.Nginx.ReadSiteConfig(ctx, updated.Domain)
+	cfg, err := stack.ReadSite(updated.Domain)
 	require.NoError(t, err)
 	assert.Contains(t, cfg, "after.example.com")
 }
@@ -286,18 +285,17 @@ func TestUpdate_ProxyRequiresUpstream(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "proxy-up.example.com",
 		Path:   filepath.Join(stack.WebRoot, "proxy-up"),
 	})
 	require.NoError(t, err)
 
-	_, err = stack.WebsiteSvc.Update(ctx, site.ID, website.UpdateInput{
-		Domain: site.Domain,
-		Path:   site.Path,
-		Type:   sqlite.WebsiteTypeProxy,
-		Active: true,
-	})
+	_, err = stack.WebsiteSvc.Update(ctx, st.ID, website.UpdateInput{
+		Domain: ptr(st.Domain),
+		Path:   ptr(st.Root),
+		Type:   ptr(site.TypeProxy),
+		Active: ptr(true)})
 	require.Error(t, err)
 }
 
@@ -308,7 +306,7 @@ func TestValidate_ProxyActiveRunsRenderedNginxTest(t *testing.T) {
 	result := stack.WebsiteSvc.Validate(context.Background(), website.ValidateInput{
 		Domain:   "validate-proxy.example.com",
 		Path:     filepath.Join(stack.WebRoot, "validate-proxy"),
-		Type:     sqlite.WebsiteTypeProxy,
+		Type:     site.TypeProxy,
 		Upstream: "http://127.0.0.1:8234",
 		Active:   true,
 	})
@@ -325,52 +323,44 @@ func TestValidate_ActiveDoesNotWriteSiteConfig(t *testing.T) {
 	result := stack.WebsiteSvc.Validate(context.Background(), website.ValidateInput{
 		Domain:   domain,
 		Path:     filepath.Join(stack.WebRoot, "validate-no-write"),
-		Type:     sqlite.WebsiteTypeProxy,
+		Type:     site.TypeProxy,
 		Upstream: "http://127.0.0.1:8234",
 		Active:   true,
 	})
 	assert.True(t, result.Valid)
 
 	_, err := os.Stat(sitePath)
-	assert.True(t, os.IsNotExist(err), "validate must not write site.d config")
+	assert.True(t, os.IsNotExist(err), "validate must not write st.d config")
 }
 
-func TestValidate_ActiveNewSiteProvisionsSSLCerts(t *testing.T) {
+func TestValidate_ActiveNewSiteLeavesNoFiles(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	domain := "validate-ssl.example.com"
-	certPath, keyPath := stack.Nginx.DefaultSSLPaths(domain)
-
-	_, err := os.Stat(certPath)
-	require.True(t, os.IsNotExist(err), "domain cert should not exist before validation")
-	_, err = os.Stat(keyPath)
-	require.True(t, os.IsNotExist(err), "domain key should not exist before validation")
+	root := filepath.Join(stack.WebRoot, "validate-ssl")
 
 	result := stack.WebsiteSvc.Validate(context.Background(), website.ValidateInput{
-		Domain:   domain,
-		Path:     filepath.Join(stack.WebRoot, "validate-ssl"),
-		Type:     sqlite.WebsiteTypeProxy,
-		Upstream: "http://127.0.0.1:8234",
-		Active:   true,
+		Domain: domain, Path: root, Type: site.TypeStatic, Active: true,
 	})
 
-	assert.True(t, result.Valid)
-	assert.FileExists(t, certPath, "validation should provision default cert")
-	assert.FileExists(t, keyPath, "validation should provision default key")
+	assert.True(t, result.Valid, result.Reason)
+	certPath, _ := stack.Nginx.DefaultSSLPaths(domain)
+	assert.NoFileExists(t, certPath, "validation only reads")
+	assert.NoDirExists(t, root)
 }
 
 func TestGetNginxConfig_ReturnsContent(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "getcfg.example.com",
 		Path:   filepath.Join(stack.WebRoot, "getcfg"),
 	})
 	require.NoError(t, err)
 
-	content, err := stack.WebsiteSvc.GetNginxConfig(ctx, site.ID)
+	content, err := stack.WebsiteSvc.GetNginxConfig(ctx, st.ID)
 	require.NoError(t, err)
-	assert.Contains(t, content, site.Domain)
+	assert.Contains(t, content, st.Domain)
 }
 
 func TestGet_NotFound(t *testing.T) {
@@ -389,7 +379,7 @@ func TestCreate_ProxyWithoutUpstreamRejected(t *testing.T) {
 	_, err := stack.WebsiteSvc.Create(context.Background(), website.CreateInput{
 		Domain: "bad-proxy.example.com",
 		Path:   filepath.Join(stack.WebRoot, "bad-proxy"),
-		Type:   sqlite.WebsiteTypeProxy,
+		Type:   site.TypeProxy,
 	})
 	require.Error(t, err)
 }
@@ -398,15 +388,15 @@ func TestCreate_ActiveSite_EnablesAndReloads(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "active-create.example.com",
 		Path:   filepath.Join(stack.WebRoot, "active-create"),
 		Active: true,
 	})
 	require.NoError(t, err)
-	assert.True(t, site.Active)
+	assert.True(t, st.Enabled)
 
-	activePath := filepath.Join(stack.Nginx.Paths().ActiveD, site.Domain+".conf")
+	activePath := filepath.Join(stack.Nginx.Paths().ActiveD, st.Domain+".conf")
 	_, err = os.Lstat(activePath)
 	require.NoError(t, err)
 }
@@ -427,7 +417,7 @@ func TestCreate_ActiveReloadFail_RollsBack(t *testing.T) {
 
 func TestDelete_NotFound(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
-	err := stack.WebsiteSvc.Delete(context.Background(), 99999, false)
+	err := deleteSite(stack, context.Background(), 99999, false)
 	require.Error(t, err)
 }
 
@@ -435,16 +425,16 @@ func TestToggle_DisableActiveSite(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "disable-toggle.example.com",
 		Path:   filepath.Join(stack.WebRoot, "disable-toggle"),
 		Active: true,
 	})
 	require.NoError(t, err)
 
-	toggled, err := stack.WebsiteSvc.Toggle(ctx, site.ID)
+	toggled, err := toggleSite(stack, ctx, st.ID)
 	require.NoError(t, err)
-	assert.False(t, toggled.Active)
+	assert.False(t, toggled.Enabled)
 }
 
 func TestValidate_RejectsPathThatIsFile(t *testing.T) {
@@ -460,25 +450,20 @@ func TestValidate_RejectsPathThatIsFile(t *testing.T) {
 
 func TestGetNginxConfig_NotFound(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
-	site, err := stack.WebsiteRepo.Create(context.Background(), sqlite.Website{
-		Name: "noconf", Domain: "noconf2.example.com", Path: filepath.Join(stack.WebRoot, "noconf2"),
-	})
-	require.NoError(t, err)
-	_, err = stack.WebsiteSvc.GetNginxConfig(context.Background(), site.ID)
+	_, err := stack.WebsiteSvc.GetNginxConfig(context.Background(), 99999)
 	require.Error(t, err)
 }
 
 func TestUpdate_NotFound(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	_, err := stack.WebsiteSvc.Update(context.Background(), 99999, website.UpdateInput{
-		Domain: "x.example.com", Path: filepath.Join(stack.WebRoot, "x"),
-	})
+		Domain: ptr("x.example.com"), Path: ptr(filepath.Join(stack.WebRoot, "x"))})
 	require.Error(t, err)
 }
 
 func TestUpdateNginxConfig_NotFound(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
-	err := stack.WebsiteSvc.UpdateNginxConfig(context.Background(), 99999, "server {}")
+	err := setConfig(stack, context.Background(), 99999, "server {}")
 	require.Error(t, err)
 }
 
@@ -490,13 +475,13 @@ func TestToggle_NotFound(t *testing.T) {
 
 func TestCreate_WithCustomName(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
-	site, err := stack.WebsiteSvc.Create(context.Background(), website.CreateInput{
+	st, err := createSite(stack, context.Background(), website.CreateInput{
 		Name:   "My Site",
 		Domain: "named.example.com",
 		Path:   filepath.Join(stack.WebRoot, "named"),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "My Site", site.Name)
+	assert.Equal(t, "My Site", st.Name)
 }
 
 func TestValidate_AcceptsValidDomain(t *testing.T) {
@@ -510,22 +495,21 @@ func TestUpdate_DeactivatesSite(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "deactivate.example.com",
 		Path:   filepath.Join(stack.WebRoot, "deactivate"),
 		Active: true,
 	})
 	require.NoError(t, err)
 
-	updated, err := stack.WebsiteSvc.Update(ctx, site.ID, website.UpdateInput{
-		Domain: site.Domain,
-		Path:   site.Path,
-		Active: false,
-	})
+	updated, err := updateSite(stack, ctx, st.ID, website.UpdateInput{
+		Domain: ptr(st.Domain),
+		Path:   ptr(st.Root),
+		Active: ptr(false)})
 	require.NoError(t, err)
-	assert.False(t, updated.Active)
+	assert.False(t, updated.Enabled)
 
-	activePath := filepath.Join(stack.Nginx.Paths().ActiveD, site.Domain+".conf")
+	activePath := filepath.Join(stack.Nginx.Paths().ActiveD, st.Domain+".conf")
 	_, err = os.Lstat(activePath)
 	require.Error(t, err)
 }
@@ -534,23 +518,22 @@ func TestUpdate_ProxyWithUpstream(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "to-proxy.example.com",
 		Path:   filepath.Join(stack.WebRoot, "to-proxy"),
 	})
 	require.NoError(t, err)
 
-	updated, err := stack.WebsiteSvc.Update(ctx, site.ID, website.UpdateInput{
-		Domain:   site.Domain,
-		Path:     site.Path,
-		Type:     sqlite.WebsiteTypeProxy,
-		Upstream: "http://127.0.0.1:8081",
-		Active:   true,
-	})
+	updated, err := updateSite(stack, ctx, st.ID, website.UpdateInput{
+		Domain:   ptr(st.Domain),
+		Path:     ptr(st.Root),
+		Type:     ptr(site.TypeProxy),
+		Upstream: ptr("http://127.0.0.1:8081"),
+		Active:   ptr(true)})
 	require.NoError(t, err)
-	assert.Equal(t, sqlite.WebsiteTypeProxy, updated.Type)
+	assert.Equal(t, site.TypeProxy, updated.Type)
 
-	cfg, err := stack.Nginx.ReadSiteConfig(ctx, site.Domain)
+	cfg, err := stack.ReadSite(st.Domain)
 	require.NoError(t, err)
 	assert.Contains(t, cfg, "proxy_pass")
 }
@@ -559,16 +542,16 @@ func TestDelete_ActiveSite_RemovesConfig(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "delete-active.example.com",
 		Path:   filepath.Join(stack.WebRoot, "delete-active"),
 		Active: true,
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, stack.WebsiteSvc.Delete(ctx, site.ID, false))
+	require.NoError(t, deleteSite(stack, ctx, st.ID, false))
 
-	_, err = stack.Nginx.ReadSiteConfig(ctx, site.Domain)
+	_, err = stack.ReadSite(st.Domain)
 	require.Error(t, err)
 }
 
@@ -577,21 +560,21 @@ func TestDelete_CleanWhenPathMissing(t *testing.T) {
 	ctx := context.Background()
 
 	path := filepath.Join(stack.WebRoot, "gone-path")
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "gone-path.example.com",
 		Path:   path,
 	})
 	require.NoError(t, err)
 	require.NoError(t, os.RemoveAll(path))
 
-	require.NoError(t, stack.WebsiteSvc.Delete(ctx, site.ID, true))
+	require.NoError(t, deleteSite(stack, ctx, st.ID, true))
 }
 
 func TestToggle_ReloadFail_RollbackFromActive(t *testing.T) {
 	stack := testutil.SetupTestStack(t)
 	ctx := context.Background()
 
-	site, err := stack.WebsiteSvc.Create(ctx, website.CreateInput{
+	st, err := createSite(stack, ctx, website.CreateInput{
 		Domain: "rollback-active.example.com",
 		Path:   filepath.Join(stack.WebRoot, "rollback-active"),
 		Active: true,
@@ -599,12 +582,12 @@ func TestToggle_ReloadFail_RollbackFromActive(t *testing.T) {
 	require.NoError(t, err)
 
 	stack.Cmd.ReloadErr = errors.New("reload failed")
-	_, err = stack.WebsiteSvc.Toggle(ctx, site.ID)
+	_, err = stack.WebsiteSvc.Toggle(ctx, st.ID)
 	require.Error(t, err)
 
-	updated, err := stack.WebsiteSvc.Get(ctx, site.ID)
+	updated, err := stack.WebsiteSvc.Get(ctx, st.ID)
 	require.NoError(t, err)
-	assert.True(t, updated.Active)
+	assert.True(t, updated.Enabled)
 	stack.Cmd.ReloadErr = nil
 }
 
@@ -642,7 +625,7 @@ func TestCreate_RejectsUnsafeProxyUpstream(t *testing.T) {
 	_, err := stack.WebsiteSvc.Create(context.Background(), website.CreateInput{
 		Domain:   "unsafe-upstream.example.com",
 		Path:     filepath.Join(stack.WebRoot, "unsafe-upstream"),
-		Type:     sqlite.WebsiteTypeProxy,
+		Type:     site.TypeProxy,
 		Upstream: "http://127.0.0.1:9000; include /etc/passwd",
 	})
 	require.Error(t, err)
@@ -659,7 +642,7 @@ func validateStatic(stack *testutil.TestStack, ctx context.Context, domain, path
 	return stack.WebsiteSvc.Validate(ctx, website.ValidateInput{
 		Domain:    domain,
 		Path:      path,
-		Type:      sqlite.WebsiteTypeStatic,
+		Type:      site.TypeStatic,
 		ExcludeID: excludeID,
 	})
 }
@@ -677,4 +660,31 @@ func TestList_MultipleSites(t *testing.T) {
 	list, err := stack.WebsiteSvc.List(ctx)
 	require.NoError(t, err)
 	assert.Len(t, list, 2)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func createSite(stack *testutil.TestStack, ctx context.Context, in website.CreateInput) (site.Site, error) {
+	res, err := stack.WebsiteSvc.Create(ctx, in)
+	return res.Site, err
+}
+
+func updateSite(stack *testutil.TestStack, ctx context.Context, id int64, in website.UpdateInput) (site.Site, error) {
+	res, err := stack.WebsiteSvc.Update(ctx, id, in)
+	return res.Site, err
+}
+
+func toggleSite(stack *testutil.TestStack, ctx context.Context, id int64) (site.Site, error) {
+	res, err := stack.WebsiteSvc.Toggle(ctx, id)
+	return res.Site, err
+}
+
+func deleteSite(stack *testutil.TestStack, ctx context.Context, id int64, clean bool) error {
+	_, err := stack.WebsiteSvc.Delete(ctx, id, clean, false)
+	return err
+}
+
+func setConfig(stack *testutil.TestStack, ctx context.Context, id int64, config string) error {
+	_, err := stack.WebsiteSvc.UpdateNginxConfig(ctx, id, website.ConfigInput{Config: config})
+	return err
 }

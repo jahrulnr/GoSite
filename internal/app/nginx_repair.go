@@ -12,7 +12,7 @@ import (
 func RunNginxRepair(cfg config.Config) error {
 	svc := nginx.NewServiceFromConfig(cfg, nil)
 
-	actions, err := svc.TestAndRepair(context.Background())
+	actions, err := svc.Repair(context.Background())
 	for _, action := range actions {
 		fmt.Printf("gosite nginx-repair: %s:%d %s -> %s\n", action.File, action.Line, action.Reason, action.Fix)
 	}

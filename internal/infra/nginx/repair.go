@@ -25,6 +25,8 @@ type RepairConfig struct {
 	DefaultKey    string
 	AllowPrefixes []string
 	MaxAttempts   int
+	// ConfPath is the main config to test. Empty means the live nginx.conf.
+	ConfPath string
 }
 
 var nginxErrorLocation = regexp.MustCompile(`in ([^:\s]+):(\d+)`)
@@ -37,10 +39,14 @@ func (r *Runner) TestAndRepair(ctx context.Context, cfg RepairConfig) ([]RepairA
 	if max <= 0 {
 		max = 8
 	}
+	conf := cfg.ConfPath
+	if conf == "" {
+		conf = r.cfg.NginxConf
+	}
 
 	var actions []RepairAction
 	for attempt := 0; attempt < max; attempt++ {
-		stdout, stderr, ok, err := r.runTest(ctx, r.cfg.NginxConf)
+		stdout, stderr, ok, err := r.runTest(ctx, conf)
 		if err != nil {
 			return actions, apperror.Wrap(apperror.CodeNginxTestFailed, "nginx test failed", err)
 		}

@@ -45,6 +45,7 @@ func TestMigrate_ApplyAllTables(t *testing.T) {
 		"sessions",
 		"plugin_versions",
 		"plugin_access_tokens",
+		"site_meta",
 	} {
 		assert.Contains(t, tables, expected)
 	}
@@ -70,11 +71,11 @@ func TestMigrate_Idempotent(t *testing.T) {
 
 	tables, err := sqlite.ListTables(db)
 	require.NoError(t, err)
-	assert.Len(t, tables, 17)
+	assert.Len(t, tables, 18)
 
 	var count int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&count))
-	assert.Equal(t, 10, count)
+	assert.Equal(t, 11, count)
 }
 
 func TestVacuum_ReclaimsSpaceAfterDelete(t *testing.T) {

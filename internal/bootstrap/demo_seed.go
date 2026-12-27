@@ -33,11 +33,11 @@ type demoSiteSpec struct {
 }
 
 var demoSites = []demoSiteSpec{
-	{Name: "Marketing Site", Domain: "marketing.demo.local", Slug: "marketing", Type: sqlite.WebsiteTypeStatic, Active: true, SSL: true, SSLTTL: 5 * 24 * time.Hour},
-	{Name: "Company Blog", Domain: "blog.demo.local", Slug: "blog", Type: sqlite.WebsiteTypeStatic, Active: true},
-	{Name: "API Gateway", Domain: "api.demo.local", Slug: "api", Type: sqlite.WebsiteTypeProxy, Upstream: "http://127.0.0.1:3000", Active: true},
-	{Name: "Docs Portal", Domain: "docs.demo.local", Slug: "docs", Type: sqlite.WebsiteTypeStatic, Active: true},
-	{Name: "Staging App", Domain: "staging.demo.local", Slug: "staging", Type: sqlite.WebsiteTypeStatic, Active: false},
+	{Name: "Marketing Site", Domain: "marketing.demo.local", Slug: "marketing", Type: nginx.SiteStatic, Active: true, SSL: true, SSLTTL: 5 * 24 * time.Hour},
+	{Name: "Company Blog", Domain: "blog.demo.local", Slug: "blog", Type: nginx.SiteStatic, Active: true},
+	{Name: "API Gateway", Domain: "api.demo.local", Slug: "api", Type: nginx.SiteProxy, Upstream: "http://127.0.0.1:3000", Active: true},
+	{Name: "Docs Portal", Domain: "docs.demo.local", Slug: "docs", Type: nginx.SiteStatic, Active: true},
+	{Name: "Staging App", Domain: "staging.demo.local", Slug: "staging", Type: nginx.SiteStatic, Active: false},
 }
 
 func seedDemoIfNeeded(ctx context.Context, cfg config.Config, db *sql.DB) error {
@@ -45,11 +45,11 @@ func seedDemoIfNeeded(ctx context.Context, cfg config.Config, db *sql.DB) error 
 		return nil
 	}
 
-	var count int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(1) FROM websites`).Scan(&count); err != nil {
-		return fmt.Errorf("count websites for demo seed: %w", err)
+	existing, err := nginx.NewServiceFromConfig(cfg, nil).Sites()
+	if err != nil {
+		return fmt.Errorf("list websites for demo seed: %w", err)
 	}
-	if count > 0 {
+	if len(existing) > 0 {
 		if err := seedDemoLogsIfMissing(cfg); err != nil {
 			return err
 		}
@@ -67,7 +67,7 @@ func seedDemoIfNeeded(ctx context.Context, cfg config.Config, db *sql.DB) error 
 		return err
 	}
 
-	repo := sqlite.NewWebsiteRepository(db)
+	meta := sqlite.NewSiteMetaRepository(db)
 	auditRepo := sqlite.NewAuditRepository(db)
 	metricsRepo := sqlite.NewTrafficMetricsRepository(db)
 
@@ -93,26 +93,14 @@ func seedDemoIfNeeded(ctx context.Context, cfg config.Config, db *sql.DB) error 
 			}
 		}
 
-		site, err := repo.Create(ctx, sqlite.Website{
-			Name:     spec.Name,
-			Domain:   spec.Domain,
-			Path:     sitePath,
-			Type:     spec.Type,
-			Upstream: spec.Upstream,
-			SSL:      spec.SSL,
-			Active:   spec.Active,
-			Config:   conf,
-		})
-		if err != nil {
+		if _, err := meta.Ensure(ctx, spec.Domain); err != nil {
 			return fmt.Errorf("seed website %s: %w", spec.Domain, err)
 		}
-
+		if err := meta.SetLabel(ctx, spec.Domain, spec.Name); err != nil {
+			return fmt.Errorf("seed website %s: %w", spec.Domain, err)
+		}
 		if spec.SSL && spec.SSLTTL > 0 {
-			if err := seedDemoSSL(cfg, spec.Domain, confPath, spec.SSLTTL); err != nil {
-				return err
-			}
-			site.SSL = true
-			if _, err := repo.Update(ctx, site); err != nil {
+			if err := seedDemoSSL(cfg, spec.Domain, spec.SSLTTL); err != nil {
 				return err
 			}
 		}
@@ -142,7 +130,7 @@ func shouldSeedDemo(cfg config.Config) bool {
 }
 
 func demoNginxConfig(spec demoSiteSpec, cfg config.Config) string {
-	if spec.Type == sqlite.WebsiteTypeProxy {
+	if spec.Type == nginx.SiteProxy {
 		return fmt.Sprintf(`server {
     listen 80;
     server_name %s;
@@ -152,39 +140,38 @@ func demoNginxConfig(spec demoSiteSpec, cfg config.Config) string {
 }
 `, spec.Domain, spec.Upstream)
 	}
+	tls := ""
+	if spec.SSL {
+		cert, key := demoCertPaths(cfg, spec.Domain)
+		tls = fmt.Sprintf("    listen 443 ssl;\n    ssl_certificate %s;\n    ssl_certificate_key %s;\n", cert, key)
+	}
 	return fmt.Sprintf(`server {
     listen 80;
-    server_name %s;
+%s    server_name %s;
     root %s;
     index index.html;
 }
-`, spec.Domain, filepath.Join(cfg.WebPath, spec.Slug))
+`, tls, spec.Domain, filepath.Join(cfg.WebPath, spec.Slug))
 }
 
-func seedDemoSSL(cfg config.Config, domain, confPath string, ttl time.Duration) error {
+func demoCertPaths(cfg config.Config, domain string) (cert, key string) {
+	dir := filepath.Join(cfg.Storage, "webconfig", "ssl", "live", domain)
+	return filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+}
+
+func seedDemoSSL(cfg config.Config, domain string, ttl time.Duration) error {
 	certPEM, keyPEM, err := generateDemoCert(domain, ttl)
 	if err != nil {
 		return err
 	}
-	liveDir := filepath.Join(cfg.Storage, "webconfig", "ssl", "live", domain)
-	if err := os.MkdirAll(liveDir, 0o755); err != nil {
+	certPath, keyPath := demoCertPaths(cfg, domain)
+	if err := os.MkdirAll(filepath.Dir(certPath), 0o755); err != nil {
 		return err
 	}
-	certPath := filepath.Join(liveDir, "cert.pem")
-	keyPath := filepath.Join(liveDir, "key.pem")
 	if err := os.WriteFile(certPath, []byte(certPEM), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(keyPath, []byte(keyPEM), 0o600); err != nil {
-		return err
-	}
-
-	data, err := os.ReadFile(confPath)
-	if err != nil {
-		return err
-	}
-	updated := nginx.UpdateSSLDirectives(string(data), certPath, keyPath)
-	return os.WriteFile(confPath, []byte(updated), 0o644)
+	return os.WriteFile(keyPath, []byte(keyPEM), 0o600)
 }
 
 func generateDemoCert(domain string, ttl time.Duration) (string, string, error) {
