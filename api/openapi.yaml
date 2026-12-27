@@ -891,6 +891,9 @@ paths:
     post:
       tags: [Nginx]
       summary: Test nginx configuration
+      description: |
+        Tests the config in the body. Without one, tests the config in use.
+        An integration token needs nginx:manage to send a config, nginx:read otherwise.
       operationId: postNginxTest
       security:
         - basicAuth: []
@@ -3418,6 +3421,9 @@ components:
         self_signed:
           type: boolean
           description: True for the placeholder a new site starts with
+        imported:
+          type: boolean
+          description: True for an uploaded certificate, which nothing renews
         public_pem:
           type: string
 

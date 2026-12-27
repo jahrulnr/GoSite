@@ -1,7 +1,7 @@
 {
   "id": "gosite/mcp",
   "name": "GoSite MCP",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "tier": 1,
   "apiVersion": "gosite-plugin/1",
   "minGoSiteVersion": "1.4.0",
@@ -19,13 +19,15 @@
     "nginx:manage",
     "docker:read",
     "docker:manage",
+    "ssl:write",
+    "logs:read",
+    "metrics:read",
     "cron:read",
     "plugins:read"
   ],
   "entrypoints": {
     "validate": { "type": "go-plugin", "command": "plugin/validate" },
-    "runtime": { "type": "go-plugin", "command": "plugin/gosite" },
-    "mcp": { "type": "stdio", "command": "plugin/mcp" }
+    "runtime": { "type": "go-plugin", "command": "plugin/gosite" }
   },
   "ui": {
     "sidebar": [

@@ -1,12 +1,13 @@
-package cli
+// Package linediff shows how two versions of a small text file differ.
+package linediff
 
 import (
 	"fmt"
 	"strings"
 )
 
-// diff returns a compact line diff, or "" when nothing changed.
-func diff(before, after string) string {
+// Diff returns a compact line diff, or "" when nothing changed.
+func Diff(before, after string) string {
 	if before == after {
 		return ""
 	}

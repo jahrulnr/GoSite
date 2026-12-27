@@ -48,6 +48,7 @@ func TestSSLManual_UpdatesConfig(t *testing.T) {
 	status, err := stack.SSLSvc.GetStatus(ctx, res.Site.ID)
 	require.NoError(t, err)
 	assert.True(t, status.Enabled)
+	assert.True(t, status.Imported)
 	assert.NotEmpty(t, status.PublicPEM)
 }
 

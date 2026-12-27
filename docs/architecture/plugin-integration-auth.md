@@ -19,21 +19,17 @@ Panel users and MCP HTTP clients reach **`gosite serve :8080`** directly. Nginx 
 | 1 — Panel API gate | `middleware.BasicAuth` on `gosite :8080` when `AUTH_ENABLE=true` | `AUTH_USER` / `AUTH_PASS` |
 | 2 — Session | `middleware.RequireSession` | `gosite_session` cookie after login |
 
-### Machines — MCP / integrations (new)
+### Machines
 
-| Layer | Credential |
-|-------|------------|
-| 1 — Panel API gate | Same Gin Basic Auth when enabled |
-| 2 — Integration | `X-Gosite-Access-Token: gs_pat_…` |
+| Client | Address | Credential |
+|--------|---------|------------|
+| MCP over HTTP | `/mcp` | `Authorization: Bearer gs_pat_…` or `X-Gosite-Access-Token` |
+| MCP over SSH | `gosite mcp` in the container | None. Whoever may run `docker exec` already controls the container |
+| REST | `/api/v1` | Basic auth when `AUTH_ENABLE=true`, plus `X-Gosite-Access-Token: gs_pat_…` |
 
-```http
-Authorization: Basic <AUTH_USER:AUTH_PASS>   # when AUTH_ENABLE=true; Gin on :8080
-X-Gosite-Access-Token: gs_pat_...
-```
+`/mcp` is outside the basic auth gate because both would use the `Authorization` header. The token is checked on every request. Requests that a browser marks as coming from another origin are refused.
 
-When `AUTH_ENABLE=false`, only the access token header is required for machine clients.
-
-**Rejected for production:** `GOSITE_EMAIL` / `GOSITE_PASSWORD` in MCP env. Dev-only escape hatch: `GOSITE_INSECURE_SESSION=1` (undocumented in official examples). **Must be rejected** when `GOSITE_ENV=production` (or equivalent production flag) — startup fails if set.
+A panel email or password is never used for machines.
 
 ## Token format
 
@@ -63,16 +59,18 @@ Scope strings and route mapping: [plugin-permissions.md](../reference/plugin-per
 | Threat | Mitigation |
 |--------|------------|
 | Token in `mcp.json` | Scoped + revocable + optional TTL; not a panel password |
-| Stolen MCP subprocess | Minimum scopes; audit; revoke; prefer host RPC in P6b |
+| Stolen token | Minimum scopes; audit; revoke works at once |
+| Text in logs that tries to steer the agent | Marked as data, hidden characters removed, changes need a second call, advice to use separate tokens |
+| Secrets in configs, logs, cron commands | Replaced by `[redacted]` before they leave the server |
+| A token that sends raw nginx config | Needs `nginx:manage`, for testing as well as saving |
 | Scope escalation via PATCH | Server validates ⊆ manifest permissions |
 | Manifest shrink on version switch | Switch reconciliation auto-truncates or revokes stale scopes — [integration-tokens.md](../reference/integration-tokens.md#version-switch-reconciliation) |
 | CSRF on token admin | Session-only mutations |
 | Undeclared tool bypass | Dynamic `tools/list` + route scope enforcement — [mcp-tools.md](../reference/mcp-tools.md) |
-| `GOSITE_INSECURE_SESSION` in prod | Rejected at startup when `GOSITE_ENV=production` |
 
 ## Related
 
 - [integration-tokens.md](../reference/integration-tokens.md) — API, DB, lifecycle, audit
-- [mcp-tools.md](../reference/mcp-tools.md) — tool registry, re-introspect
-- [mcp-operator.md](../guides/mcp-operator.md) — operator `mcp.json` setup
+- [mcp-tools.md](../reference/mcp-tools.md) — tools, change protocol
+- [mcp-operator.md](../guides/mcp-operator.md) — connecting agents
 - [plugin-permissions.md](../reference/plugin-permissions.md) — canonical scope registry

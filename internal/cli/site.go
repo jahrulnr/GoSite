@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/jahrulnr/gosite/internal/infra/nginx"
+	"github.com/jahrulnr/gosite/internal/linediff"
+	"github.com/jahrulnr/gosite/internal/observability/grafanalite"
+	"github.com/jahrulnr/gosite/internal/repository/sqlite"
 	"github.com/jahrulnr/gosite/internal/service/logs"
 	"github.com/jahrulnr/gosite/internal/service/site"
 	"github.com/jahrulnr/gosite/internal/service/website"
@@ -57,7 +60,7 @@ func (c *call) changed(verb string, res website.Result) output {
 	c.warnings = append(c.warnings, res.Warnings...)
 	doc := changeDoc{
 		Site: newSiteDoc(res.Site), Reloaded: res.Reloaded, Backups: res.Backups, Repairs: res.Repairs,
-		Diff: diff(res.Before, res.Config),
+		Diff: linediff.Diff(res.Before, res.Config),
 	}
 	doc.Changed = doc.Diff != "" || res.Reloaded
 	return output{data: doc, text: func(w io.Writer) {
@@ -372,6 +375,11 @@ func siteLogs(c *call) (output, error) {
 	if c.on("error") {
 		kind = "error"
 	}
+	if c.set("status") != nil || c.set("contains") != nil || c.set("since") != nil || c.set("group-by") != nil {
+		return c.searchLogs(s, logs.SearchInput{
+			Domain: st.Domain, Type: kind, Status: c.value("status"), Contains: c.value("contains"), GroupBy: c.value("group-by"), Limit: lines,
+		})
+	}
 	res, err := s.logs.Tail(c.ctx, logs.TailInput{Domain: st.Domain, Type: kind, Tail: lines})
 	if err != nil {
 		return output{}, err
@@ -383,6 +391,71 @@ func siteLogs(c *call) (output, error) {
 		for _, l := range res.Lines {
 			fmt.Fprintln(w, l)
 		}
+	}}, nil
+}
+
+func (c *call) searchLogs(s *services, in logs.SearchInput) (output, error) {
+	var err error
+	if in.Since, err = logs.ParseSince(c.value("since")); err != nil {
+		return output{}, err
+	}
+	res, err := s.logs.Search(c.ctx, in)
+	if err != nil {
+		return output{}, err
+	}
+	if res.Partial {
+		c.warn("only the end of %s was searched", res.Path)
+	}
+	doc := struct {
+		File    string       `json:"file"`
+		From    *time.Time   `json:"from"`
+		Scanned int          `json:"lines_read"`
+		Matched int          `json:"matched"`
+		Groups  []logs.Group `json:"groups,omitempty"`
+		Entries []logs.Entry `json:"entries,omitempty"`
+	}{res.Path, res.From, res.Scanned, res.Matched, res.Groups, res.Entries}
+	return output{data: doc, text: func(w io.Writer) {
+		when := func(t *time.Time) string {
+			if t == nil {
+				return "-"
+			}
+			return t.Local().Format(time.DateTime)
+		}
+		var rows [][]string
+		if in.GroupBy != "" {
+			for _, g := range res.Groups {
+				rows = append(rows, []string{strconv.Itoa(g.Count), g.Value, when(g.Last)})
+			}
+			table(w, "COUNT|"+strings.ToUpper(in.GroupBy)+"|LAST", rows)
+			return
+		}
+		for _, e := range res.Entries {
+			rows = append(rows, []string{when(e.Time), strconv.Itoa(e.Status), e.Client, e.Method, e.Path, e.Message + e.Agent})
+		}
+		table(w, "TIME|STATUS|CLIENT|METHOD|PATH|MESSAGE", rows)
+	}}, nil
+}
+
+func runTraffic(c *call) (output, error) {
+	s, err := c.open(false)
+	if err != nil {
+		return output{}, err
+	}
+	span := c.value("range")
+	if span == "" {
+		span = "24h"
+	}
+	all, sites, err := grafanalite.NewService(sqlite.NewTrafficMetricsRepository(s.db)).Ranking(c.ctx, span, c.value("sort"))
+	if err != nil {
+		return output{}, err
+	}
+	return output{data: map[string]any{"range": span, "total": all, "sites": sites}, text: func(w io.Writer) {
+		var rows [][]string
+		for _, t := range append(sites, all) {
+			rows = append(rows, []string{t.Site, strconv.Itoa(t.Requests), strconv.Itoa(t.S5xx), strconv.Itoa(t.S4xx),
+				strconv.FormatFloat(t.Percent, 'f', 1, 64) + "%", strconv.Itoa(t.Bytes)})
+		}
+		table(w, "SITE|REQUESTS|5XX|4XX|5XX SHARE|BYTES", rows)
 	}}, nil
 }
 

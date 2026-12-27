@@ -12,6 +12,7 @@ import (
 
 	"github.com/jahrulnr/gosite/internal/config"
 	"github.com/jahrulnr/gosite/internal/contracts"
+	"github.com/jahrulnr/gosite/internal/linediff"
 	"github.com/jahrulnr/gosite/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -348,8 +349,8 @@ func TestParseMixed(t *testing.T) {
 }
 
 func TestDiff(t *testing.T) {
-	assert.Empty(t, diff("a\nb\n", "a\nb\n"))
-	assert.Equal(t, "@@ line 1 @@\n a\n-b\n+c\n d\n", diff("a\nb\nd\n", "a\nc\nd\n"))
-	assert.Equal(t, "@@ line 1 @@\n+a\n+b\n", diff("", "a\nb\n"))
-	assert.Equal(t, "@@ line 1 @@\n-a\n-b\n", diff("a\nb\n", ""))
+	assert.Empty(t, linediff.Diff("a\nb\n", "a\nb\n"))
+	assert.Equal(t, "@@ line 1 @@\n a\n-b\n+c\n d\n", linediff.Diff("a\nb\nd\n", "a\nc\nd\n"))
+	assert.Equal(t, "@@ line 1 @@\n+a\n+b\n", linediff.Diff("", "a\nb\n"))
+	assert.Equal(t, "@@ line 1 @@\n-a\n-b\n", linediff.Diff("a\nb\n", ""))
 }

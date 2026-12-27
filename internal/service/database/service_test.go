@@ -55,6 +55,12 @@ func TestDatabase_GetTable_Users(t *testing.T) {
 	assert.Equal(t, "users", data.Name)
 	assert.Contains(t, data.Columns, "email")
 	require.Len(t, data.Rows, 1)
+	for i, col := range data.Columns {
+		if col == "password" {
+			assert.Equal(t, "[hidden]", data.Rows[0][i])
+		}
+	}
+	assert.NotContains(t, fmt.Sprint(data.Rows), "$2")
 }
 
 func TestDatabase_GetTable_Pagination(t *testing.T) {

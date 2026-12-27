@@ -22,11 +22,12 @@ type certDoc struct {
 	DaysLeft   *int       `json:"days_left"`
 	Expired    bool       `json:"expired"`
 	SelfSigned bool       `json:"self_signed"`
+	Imported   bool       `json:"imported"`
 }
 
 func newCertDoc(st site.Site, s ssl.Status) certDoc {
 	d := certDoc{Domain: st.Domain, Active: st.Enabled, CertPath: s.CertPath, Issuer: s.Issuer, DNSNames: s.DNSNames,
-		ExpiresAt: s.ExpiresAt, Expired: s.Expired, SelfSigned: s.SelfSigned}
+		ExpiresAt: s.ExpiresAt, Expired: s.Expired, SelfSigned: s.SelfSigned, Imported: s.Imported}
 	if s.ExpiresAt != nil {
 		days := int(time.Until(*s.ExpiresAt).Hours() / 24)
 		d.DaysLeft = &days
@@ -68,6 +69,9 @@ func sslList(c *call) (output, error) {
 		}
 		if d.SelfSigned {
 			note = "self-signed placeholder"
+		}
+		if d.Imported {
+			note = "imported by hand, nothing renews it"
 		}
 		rows = append(rows, []string{d.Domain, expires, d.Issuer, note})
 	}

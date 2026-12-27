@@ -40,4 +40,9 @@ func TestRegister_ServesIndexAndSPA(t *testing.T) {
 	rec3 := httptest.NewRecorder()
 	engine.ServeHTTP(rec3, req3)
 	assert.Equal(t, http.StatusNotFound, rec3.Code)
+
+	// MCP clients look here for a login server and must not get the app.
+	rec4 := httptest.NewRecorder()
+	engine.ServeHTTP(rec4, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil))
+	assert.Equal(t, http.StatusNotFound, rec4.Code)
 }

@@ -12,6 +12,11 @@ import (
 
 var tableNamePattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
+// hiddenColumns hold login secrets, which a data browser has no use for.
+var hiddenColumns = map[string]map[string]bool{
+	"users": {"password": true, "remember_token": true},
+}
+
 // allowedTables is the whitelist of SQLite tables exposed in the viewer.
 var allowedTables = map[string]struct{}{
 	"users":                      {},
@@ -122,6 +127,9 @@ func (s *Service) GetTable(ctx context.Context, name string, limit, offset int) 
 			return TableData{}, apperror.Wrap(apperror.CodeDatabase, "scan row failed", err)
 		}
 		for i, v := range values {
+			if v != nil && hiddenColumns[name][colTypes[i].Name()] {
+				v = "[hidden]"
+			}
 			values[i] = normalizeCell(v)
 		}
 		outRows = append(outRows, values)

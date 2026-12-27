@@ -2,7 +2,9 @@
 
 Extension of [19-plugin-installer.md](./19-plugin-installer.md) and [20-plugin-remote-distribution.md](./20-plugin-remote-distribution.md).
 
-**Status:** Design — P6-host-auth **implemented** (P6a community repo external; P6c blocked)
+**Status:** Implemented
+
+> **Superseded in part.** The separate stdio program (waves P6a and P6b) and the npm package named below were replaced by a server inside GoSite: `/mcp` and `gosite mcp`. What this page says about tokens, scopes, and plugin versions still holds. Current state: [mcp-operator.md](../guides/mcp-operator.md) and [mcp-tools.md](../reference/mcp-tools.md).
 
 **Research:** `research/gosite-mcp-plugin/` (gitignored; blueprint frozen 2026-06-17)
 
@@ -39,7 +41,7 @@ Hosting panels in the wild ship **external MCP servers** that wrap REST (Portain
 
 ## Non-goals (wave 1)
 
-- Host-native Gin `/mcp` Streamable HTTP route (P6c is a later wave).
+- Host-native Gin `/mcp` Streamable HTTP route (added later, see the note above).
 - OAuth 2.1 MCP resource server.
 - Tier 2 WASM MCP.
 - Replacing OpenAPI with MCP-only API surface.
@@ -103,7 +105,7 @@ P6c           →  Streamable HTTP MCP (TLS, Origin, PLUGIN_MCP_ALLOWED_HOSTS) �
 | P6-host-auth | [integration-tokens.md](../reference/integration-tokens.md), [plugin-integration-auth.md](../architecture/plugin-integration-auth.md) | H1–H5 in [21-plugin-mcp-impl.md](./21-plugin-mcp-impl.md) |
 | P6a | [mcp-operator.md](../guides/mcp-operator.md) | A1–A4 |
 | P6b | [mcp-tools.md](../reference/mcp-tools.md) | B1–B6 |
-| P6c | [mcp-tools.md#p6c--http-remote-blocked](../reference/mcp-tools.md#p6c--http-remote-blocked) | — |
+| P6c | [mcp-tools.md](../reference/mcp-tools.md#http-details) | — |
 
 ## Relationship to seq 19
 
@@ -126,7 +128,7 @@ P6c           →  Streamable HTTP MCP (TLS, Origin, PLUGIN_MCP_ALLOWED_HOSTS) �
 | Switch reconciliation timing | After switch fully committed (`enabled` written); never during transition or failed switch |
 | Re-introspect retry | Retry once only if tool still in rebuilt registry after 403/401 |
 | `last_used_at` vs audit dedup | `last_used_at` updates every call; 60s dedup is audit-log noise control only |
-| Re-introspect | Lazy on 403/401 + on-demand on `tools/list`; no periodic poll; scope add needs restart; conditional retry — [mcp-tools.md](../reference/mcp-tools.md#re-introspect-policy-locked) |
+| Re-introspect | Lazy on 403/401 + on-demand on `tools/list`; no periodic poll; scope add needs restart; conditional retry (applied to the separate program only) |
 | Token expiry mid-session | Lazy invalidation on first 401 — expected behavior |
 | Artifact location | Official tier-1 plugin in monorepo (`plugins/gosite/mcp/`); community `@gosite/mcp` stdio in separate repo |
 | go-sdk / MCP spec | P6a: experimental pre-GA (`2025-11-25`); P6b: hold until ~2 weeks post GA (`2026-07-28`); transport abstraction in template |

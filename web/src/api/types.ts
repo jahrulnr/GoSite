@@ -157,6 +157,7 @@ export interface SslStatus {
   issuer?: string;
   dns_names?: string[];
   self_signed?: boolean;
+  imported?: boolean;
   public_pem?: string;
 }
 

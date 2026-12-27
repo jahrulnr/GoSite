@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 
+	"github.com/jahrulnr/gosite/internal/delivery/http/middleware"
 	"github.com/jahrulnr/gosite/internal/infra/nginx"
 )
 
@@ -83,9 +84,19 @@ func (h *NginxHandler) Test(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// Testing means nginx reads the text, so for a token it takes the same
+	// right as saving it. Without text, the config in use is tested.
+	if body.Config != "" {
+		if err := middleware.CheckScope(r.Context(), "nginx:manage"); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	var err error
-	switch body.Scope {
-	case "default":
+	switch {
+	case body.Config == "":
+		err = h.nginx.Test(r.Context())
+	case body.Scope == "default":
 		err = h.nginx.TestDefaultConfig(r.Context(), body.Config)
 	default:
 		err = h.nginx.TestRawConfig(r.Context(), body.Config)

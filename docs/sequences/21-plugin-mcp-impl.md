@@ -1,6 +1,6 @@
 # Sequence 21 — Implementation plan (wave P6)
 
-Companion to [21-plugin-mcp.md](./21-plugin-mcp.md). **Status:** P6-host-auth + P6b monorepo implemented; P6a external repo pending; P6c blocked
+Companion to [21-plugin-mcp.md](./21-plugin-mcp.md). **Status:** Done. The separate program of P6a and P6b was replaced by the server inside GoSite, see [mcp-tools.md](../reference/mcp-tools.md)
 
 > Wave index: [WAVE-PLUGIN-P6.md](../implementation/WAVE-PLUGIN-P6.md)
 

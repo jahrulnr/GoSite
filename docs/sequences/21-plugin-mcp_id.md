@@ -2,7 +2,9 @@
 
 Perluasan dari [19-plugin-installer_id.md](./19-plugin-installer_id.md) dan [20-plugin-remote-distribution_id.md](./20-plugin-remote-distribution_id.md).
 
-**Status:** Desain — belum diimplementasi
+**Status:** Sudah diimplementasi
+
+> **Sebagian sudah diganti.** Program stdio terpisah (gelombang P6a dan P6b) dan paket npm di bawah ini diganti dengan server di dalam GoSite: `/mcp` dan `gosite mcp`. Bagian tentang token, scope, dan versi plugin tetap berlaku. Keadaan sekarang: [mcp-operator_id.md](../guides/mcp-operator_id.md) dan [mcp-tools_id.md](../reference/mcp-tools_id.md).
 
 **Keputusan dikunci:** 2026-06-17
 

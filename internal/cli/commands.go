@@ -51,10 +51,19 @@ func commands() []command {
 			c.stringFlag("backup", "name from `site config backups`, newest different version by default")
 			c.boolFlag("enable", "enable the site as well")
 		}},
-		{name: "site logs", args: siteArg, summary: "Print the last lines of a website's log", run: siteLogs, minArgs: 1, maxArgs: 1, flags: func(c *call) {
-			c.boolFlag("error", "error log instead of access log")
-			c.stringFlag("lines", "number of lines, 100 by default")
-		}},
+		{name: "site logs", args: siteArg, summary: "Print, filter, or count a website's log", run: siteLogs,
+			detail: "Without filters it prints the last lines as they are. With one it searches the last 8 MB, newest first.", minArgs: 1, maxArgs: 1, flags: func(c *call) {
+				c.boolFlag("error", "error log instead of access log")
+				c.stringFlag("lines", "number of lines, 100 by default")
+				c.stringFlag("status", "only this status, such as 502 or 5xx")
+				c.stringFlag("contains", "only lines with this text, any case")
+				c.stringFlag("since", "how far back, such as 30m, 6h, or 7d")
+				c.stringFlag("group-by", "count per status, path, client, agent, or message instead of listing")
+			}},
+		{name: "site diagnose", args: siteArg, summary: "Find out why a website does not work", run: siteDiagnose, minArgs: 1, maxArgs: 1,
+			detail: "Checks the config, the upstream or document root, and the certificate, then asks nginx for a page.\n" +
+				"Read-only. Exits 1 when it finds a cause.",
+			flags: func(c *call) { c.stringFlag("path", "page to ask for, / by default") }},
 		{name: "site export-legacy", summary: "Refresh the old websites table before a downgrade", mutates: true,
 			detail: "Older gosite versions keep vhost data in SQLite. Run this right before starting one.", run: siteExportLegacy},
 
@@ -88,6 +97,20 @@ func commands() []command {
 		{name: "cron update", args: "ID", summary: "Change a cron job", mutates: true, run: cronUpdate, minArgs: 1, maxArgs: 1, flags: cronFlags},
 		{name: "cron delete", args: "ID", summary: "Delete a cron job", mutates: true, run: cronDelete, minArgs: 1, maxArgs: 1},
 		{name: "cron run", args: "ID", summary: "Run a cron job now and print its output", mutates: true, run: cronRun, minArgs: 1, maxArgs: 1},
+
+		{name: "traffic", summary: "Compare requests and errors of all websites", run: runTraffic,
+			detail: "Counted every 5 minutes by the panel server, so the last few minutes may be missing.", flags: func(c *call) {
+				c.stringFlag("range", "1h, 6h, 24h, or 7d, 24h by default")
+				c.stringFlag("sort", "requests, errors, or bytes, requests by default")
+			}},
+
+		{name: "mcp", summary: "Serve AI agents over the Model Context Protocol on stdin and stdout", run: runMCP,
+			detail: "Meant to be started by the agent: docker exec -i gosite gosite mcp\n" +
+				"Read-only unless --allow-changes is given. Even then every change is shown first and needs a second call.",
+			flags: func(c *call) { c.boolFlag("allow-changes", "offer the tools that change the server") }},
+		{name: "skill show", args: "[TOPIC]", summary: "Print the guide for AI agents", run: skillShow, maxArgs: 1},
+		{name: "skill export", summary: "Write the guide as a skill folder, in tar format", run: skillExport,
+			detail: "For agents that read skills from files: docker exec gosite gosite skill export | tar -xC ~/.agents/skills"},
 	}
 }
 

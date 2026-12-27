@@ -55,9 +55,16 @@ func TestStripDockerLogStream_MultipleFrames(t *testing.T) {
 	assert.Equal(t, "hi!!", dockerinfra.StripDockerLogStream(data))
 }
 
-func TestSanitizeContainerID_UnderscoreRejected(t *testing.T) {
-	_, err := dockerinfra.SanitizeContainerID("abc_def")
-	assert.Error(t, err)
+func TestSanitizeContainerID_AcceptsDockerNames(t *testing.T) {
+	for _, name := range []string{"abc_def", "my-app.1", "stack_web_1"} {
+		got, err := dockerinfra.SanitizeContainerID(name)
+		assert.NoError(t, err)
+		assert.Equal(t, name, got)
+	}
+	for _, name := range []string{"..", ".hidden", "-x", "a b", "a?x=1", "../containers"} {
+		_, err := dockerinfra.SanitizeContainerID(name)
+		assert.Error(t, err, name)
+	}
 }
 
 func TestSanitizeContainerID_SlashRejected(t *testing.T) {

@@ -144,6 +144,7 @@ gosite site list
 gosite site create shop.example.com --proxy http://shop:3000
 gosite site config set shop.example.com --file new.conf --dry-run
 gosite ssl issue shop.example.com
+gosite site diagnose shop.example.com              # why does it return 502?
 gosite help --json                                 # every command, for scripts and agents
 
 gosite serve     # Start HTTPS API server
@@ -154,6 +155,16 @@ gosite migrate   # Apply SQL migrations
 It works on the same nginx files as the panel, with JSON output, fixed exit codes, and `--dry-run`. See [docs/guides/cli.md](docs/guides/cli.md) ([Indonesia](docs/guides/cli_id.md)).
 
 Websites live in the nginx config files, not in SQLite. Coming from an older version? Read [the upgrade note](docs/operations/upgrade-nginx-source.md) ([Indonesia](docs/operations/upgrade-nginx-source_id.md)).
+
+## AI agents
+
+GoSite is an MCP server, so Claude Code, Cursor, Codex, and others can diagnose and manage the server. Reading is the default, changes are shown first and need a second call.
+
+```bash
+claude mcp add gosite -- ssh USER@SERVER docker exec -i gosite gosite mcp
+```
+
+It brings a skill, so agents know the tools without searching the docs. Tokens, HTTP, and other clients: [docs/guides/mcp-operator.md](docs/guides/mcp-operator.md) ([Indonesia](docs/guides/mcp-operator_id.md)).
 
 ## API
 

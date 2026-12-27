@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 // Error is a structured application error with HTTP status and stable code.
@@ -110,4 +111,21 @@ func defaultsFor(code Code) (int, string) {
 	default:
 		return http.StatusInternalServerError, "internal server error"
 	}
+}
+
+// Describe returns the message for a person, with the cause when the message
+// does not already contain it.
+func Describe(err error) string {
+	appErr := From(err)
+	if appErr == nil {
+		return ""
+	}
+	message := appErr.Message
+	if appErr.Cause != nil && !strings.Contains(message, appErr.Cause.Error()) {
+		var inner *Error
+		if !errors.As(appErr.Cause, &inner) {
+			message += ": " + appErr.Cause.Error()
+		}
+	}
+	return message
 }

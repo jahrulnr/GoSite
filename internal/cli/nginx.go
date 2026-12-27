@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/jahrulnr/gosite/internal/infra/nginx"
+	"github.com/jahrulnr/gosite/internal/linediff"
 )
 
 func say(data any, format string, args ...any) output {
@@ -116,7 +117,7 @@ func nginxConfigSet(c *call) (output, error) {
 	if err := set(content); err != nil {
 		return output{}, err
 	}
-	d := diff(before, content)
+	d := linediff.Diff(before, content)
 	return output{data: map[string]any{"changed": d != "", "reloaded": !c.dryRun, "diff": d}, text: func(w io.Writer) {
 		fmt.Fprintf(w, "updated %s config\n%s", c.args[0], d)
 	}}, nil

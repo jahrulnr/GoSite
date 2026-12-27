@@ -237,13 +237,7 @@ func classify(err error) (code string, exit int, message string) {
 		return "PERMISSION_DENIED", ExitPermission, err.Error()
 	}
 	appErr := apperror.From(err)
-	message = appErr.Message
-	if appErr.Cause != nil && !strings.Contains(message, appErr.Cause.Error()) {
-		var inner *apperror.Error
-		if !errors.As(appErr.Cause, &inner) {
-			message += ": " + appErr.Cause.Error()
-		}
-	}
+	message = apperror.Describe(err)
 	switch appErr.Code {
 	case apperror.CodeNotFound, apperror.CodeFileNotFound:
 		exit = ExitNotFound

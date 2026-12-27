@@ -36,7 +36,10 @@ Dokumentasi runtime, API, dan migrasi dari **BangunSite (Laravel)** ke **GoSite 
 | [reference/api-inventory.md](./reference/api-inventory_id.md) | Route legacy → REST GoSite |
 | [operations/nginx-repair.md](./operations/nginx-repair_id.md) | Fallback `nginx -t` + auto-fix |
 | [operations/upgrade-nginx-source.md](./operations/upgrade-nginx-source_id.md) | Upgrade ke file nginx sebagai sumber, dan cara balik |
+| [operations/upgrade-mcp.md](./operations/upgrade-mcp_id.md) | Upgrade ke server MCP bawaan |
 | [guides/cli.md](./guides/cli_id.md) | Command line untuk operator dan agent |
+| [guides/mcp-operator.md](./guides/mcp-operator_id.md) | Menyambungkan agen AI lewat MCP, dan skill-nya |
+| [reference/mcp-tools.md](./reference/mcp-tools_id.md) | Daftar alat MCP dan cara kerja perubahan |
 | [guides/wiki.md](./guides/wiki_id.md) | Panduan struktur wiki GitHub |
 | [sequences/](./sequences/) | Diagram alur per fitur (Mermaid) |
 | [migration/](./migration/) | Pembagian paket & fase migrasi |

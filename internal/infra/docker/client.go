@@ -14,7 +14,7 @@ import (
 	"github.com/jahrulnr/gosite/pkg/apperror"
 )
 
-var containerIDPattern = regexp.MustCompile(`^[a-zA-Z0-9-]+$`)
+var containerIDPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
 // Client wraps the Docker Engine API.
 type Client struct {

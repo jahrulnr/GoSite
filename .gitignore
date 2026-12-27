@@ -6,6 +6,7 @@ coverage.out
 
 # Bundled plugin release artifacts (built via make bundled-plugins)
 dist/bundled-plugins/
+plugins/gosite/*/dist/
 
 # Local runtime data
 /data/

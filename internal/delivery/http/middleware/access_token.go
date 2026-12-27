@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"strings"
 
@@ -45,7 +46,7 @@ func RequireSessionOrAccessToken(authSvc *auth.Service, tokens *pluginsvc.Integr
 			c.Request = c.Request.WithContext(ctx)
 			c.Next()
 			if c.Writer.Status() < 400 {
-				tokens.RecordUse(c.Request.Context(), authToken.Row.ID, c.Request.URL.Path, clientIP(c))
+				tokens.RecordUse(c.Request.Context(), authToken.Row.ID, c.Request.URL.Path, ClientIP(c.Request))
 			}
 			return
 		}
@@ -97,7 +98,7 @@ func RequireAccessTokenOnly(tokens *pluginsvc.IntegrationTokenService) gin.Handl
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 		if c.Writer.Status() < 400 {
-			tokens.RecordUse(c.Request.Context(), authToken.Row.ID, c.Request.URL.Path, clientIP(c))
+			tokens.RecordUse(c.Request.Context(), authToken.Row.ID, c.Request.URL.Path, ClientIP(c.Request))
 		}
 	}
 }
@@ -105,17 +106,20 @@ func RequireAccessTokenOnly(tokens *pluginsvc.IntegrationTokenService) gin.Handl
 // RequireScope enforces scope for access-token auth; sessions bypass.
 func RequireScope(scope string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if AuthKind(c.Request.Context()) != AuthKindAccessToken {
-			c.Next()
-			return
-		}
-		scopes, _ := c.Request.Context().Value(accessScopesKey).([]string)
-		if !pluginperm.HasScope(scopes, scope) {
-			abortForbidden(c, apperror.New(apperror.CodeForbidden, "missing scope: "+scope))
+		if err := CheckScope(c.Request.Context(), scope); err != nil {
+			abortForbidden(c, apperror.From(err))
 			return
 		}
 		c.Next()
 	}
+}
+
+// CheckScope is RequireScope for handlers where the scope depends on the body.
+func CheckScope(ctx context.Context, scope string) error {
+	if AuthKind(ctx) == AuthKindAccessToken && !pluginperm.HasScope(AccessScopesFromContext(ctx), scope) {
+		return apperror.New(apperror.CodeForbidden, "missing scope: "+scope)
+	}
+	return nil
 }
 
 // AuthKind returns how the request was authenticated.
@@ -146,10 +150,24 @@ func abortForbidden(c *gin.Context, err *apperror.Error) {
 	c.AbortWithStatusJSON(http.StatusForbidden, err.Body())
 }
 
-func clientIP(c *gin.Context) string {
-	if forwarded := strings.TrimSpace(c.GetHeader("X-Forwarded-For")); forwarded != "" {
-		parts := strings.Split(forwarded, ",")
-		return strings.TrimSpace(parts[0])
+// AccessTokenFromRequest returns the token of a request to the MCP endpoint.
+// MCP clients send it as a bearer token; the panel's own header works too.
+func AccessTokenFromRequest(r *http.Request) string {
+	if scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " "); ok && strings.EqualFold(scheme, "Bearer") {
+		return strings.TrimSpace(token)
 	}
-	return strings.TrimSpace(c.ClientIP())
+	return strings.TrimSpace(r.Header.Get(accessTokenHeader))
+}
+
+// ClientIP returns the address a request came from, for the audit log.
+func ClientIP(r *http.Request) string {
+	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+		first, _, _ := strings.Cut(forwarded, ",")
+		return strings.TrimSpace(first)
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }

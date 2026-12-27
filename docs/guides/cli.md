@@ -43,8 +43,11 @@ docker exec gosite gosite ssl issue shop.example.com
 ```bash
 gosite status                 # versions, nginx state, number of sites
 gosite doctor                 # broken configs, expired certificates, dead upstreams, leftovers
+gosite site diagnose shop.example.com --path /cart   # why it fails: config, upstream, certificate, one request
 gosite site show shop.example.com
 gosite site logs shop.example.com --error --lines 50
+gosite site logs shop.example.com --status 5xx --since 24h --group-by path   # which pages fail
+gosite traffic --sort errors                                                 # which site fails most
 ```
 
 `doctor` only reads. It exits with 1 when something is broken and 0 when it only has warnings.
@@ -99,6 +102,16 @@ gosite cron run 3
 ```
 
 Schedules run only while the panel server is up. `cron run` works either way.
+
+## AI agents
+
+```bash
+gosite skill show                          # the guide written for agents
+gosite skill export | tar -xC ~/.agents/skills
+gosite mcp                                 # the same actions as MCP tools, read-only
+```
+
+An agent with a shell on this server needs only the command line and the skill. For agents without one, or with limited rights, see [mcp-operator.md](./mcp-operator.md).
 
 ## Who can run it
 

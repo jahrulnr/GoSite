@@ -1,7 +1,10 @@
 package grafanalite
 
 import (
+	"cmp"
 	"context"
+	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,6 +105,57 @@ func (s *Service) TopSites(ctx context.Context, rangeSpec string, limit int) ([]
 		out = append(out, TopSiteRow{Site: row.Site, Requests: row.Requests, Bytes: row.Bytes})
 	}
 	return out, nil
+}
+
+// SiteTraffic is the total of one site over a range.
+type SiteTraffic struct {
+	Site     string  `json:"site"`
+	Requests int     `json:"requests"`
+	S5xx     int     `json:"errors_5xx"`
+	S4xx     int     `json:"errors_4xx"`
+	Percent  float64 `json:"percent_5xx"`
+	Bytes    int     `json:"bytes"`
+}
+
+// Ranking returns the traffic of every site and of all together. sortBy is
+// requests, errors, or bytes.
+func (s *Service) Ranking(ctx context.Context, rangeSpec, sortBy string) (all SiteTraffic, sites []SiteTraffic, err error) {
+	from, to, _, err := parseRange(rangeSpec, s.nowFn())
+	if err != nil {
+		return all, nil, apperror.New(apperror.CodeInvalidInput, "range must be 1h, 6h, 24h, or 7d")
+	}
+	var order func(a, b SiteTraffic) int
+	switch sortBy {
+	case "", "requests":
+		order = func(a, b SiteTraffic) int { return cmp.Compare(b.Requests, a.Requests) }
+	case "errors":
+		order = func(a, b SiteTraffic) int { return cmp.Or(cmp.Compare(b.S5xx, a.S5xx), cmp.Compare(b.S4xx, a.S4xx)) }
+	case "bytes":
+		order = func(a, b SiteTraffic) int { return cmp.Compare(b.Bytes, a.Bytes) }
+	default:
+		return all, nil, apperror.New(apperror.CodeInvalidInput, "sort by requests, errors, or bytes")
+	}
+	rows, err := s.metrics.TopSites(ctx, from, to, 10_000)
+	if err != nil {
+		return all, nil, apperror.Wrap(apperror.CodeDatabase, "traffic totals", err)
+	}
+	percent := func(t SiteTraffic) SiteTraffic {
+		if t.Requests > 0 {
+			t.Percent = math.Round(float64(t.S5xx)*1000/float64(t.Requests)) / 10
+		}
+		return t
+	}
+	all.Site = "all"
+	sites = make([]SiteTraffic, len(rows))
+	for i, r := range rows {
+		sites[i] = percent(SiteTraffic{Site: r.Site, Requests: r.Requests, S5xx: r.S5xx, S4xx: r.S4xx, Bytes: r.Bytes})
+		all.Requests += r.Requests
+		all.S5xx += r.S5xx
+		all.S4xx += r.S4xx
+		all.Bytes += r.Bytes
+	}
+	slices.SortStableFunc(sites, order)
+	return percent(all), sites, nil
 }
 
 // StatusCodes returns aggregated status code families.
