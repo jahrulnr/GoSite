@@ -7,10 +7,13 @@ import { AsyncView, Badge, EmptyState, Field, InlineNotice, Modal, Spinner } fro
 import { formatDate, formatRelative } from '../lib/format';
 import { humanizeError } from '../lib/errors';
 import { useAction, useAsync } from '../lib/hooks';
+import { httpClients, mixesLogsAndChanges, SKILL_COMMAND, SSH_COMMAND } from '../lib/mcpClients';
 import { useStore } from '../lib/store';
 
-const READ_SCOPES = ['system:read', 'websites:read', 'nginx:read', 'docker:read', 'cron:read', 'plugins:read'];
-const WRITE_SCOPES = ['websites:write'];
+const READ_SCOPES = [
+  'system:read', 'websites:read', 'logs:read', 'metrics:read', 'docker:read', 'cron:read', 'nginx:read', 'plugins:read',
+];
+const WRITE_SCOPES = ['websites:write', 'ssl:write'];
 const MANAGE_SCOPES = ['nginx:manage', 'docker:manage'];
 
 function manifestCeiling(plugin: PluginVersion): string[] {
@@ -32,20 +35,53 @@ function defaultScopes(manifestScopes: string[]) {
   return groups.read.length ? groups.read : manifestScopes.slice(0, 1);
 }
 
-function mcpJsonSnippet(token: string) {
-  const base = {
-    mcpServers: {
-      gosite: {
-        command: 'npx',
-        args: ['-y', '@gosite/mcp'],
-        env: {
-          GOSITE_URL: globalThis.location.origin,
-          GOSITE_ACCESS_TOKEN: token,
-        },
-      },
-    },
-  };
-  return JSON.stringify(base, null, 2);
+async function copyText(text: string, toast: (message: string, kind?: 'error') => void) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied');
+  } catch {
+    toast('Copy failed, select the text instead', 'error');
+  }
+}
+
+function CopyBlock({ caption, text }: Readonly<{ caption: string; text: string }>) {
+  const { toast } = useStore();
+  return (
+    <div>
+      <div class="row wrap" style="justify-content:space-between;">
+        <span class="dim">{caption}</span>
+        <button type="button" class="btn sm ghost" onClick={() => copyText(text, toast)}><IconCopy /> Copy</button>
+      </div>
+      <pre class="logbox integration-mcp-json">{text}</pre>
+    </div>
+  );
+}
+
+function ConnectClients({ token }: Readonly<{ token: string }>) {
+  const clients = httpClients(globalThis.location.origin, token);
+  const [chosen, setChosen] = useState(clients[0].id);
+  const client = clients.find((c) => c.id === chosen) ?? clients[0];
+  return (
+    <div class="col" style="gap:10px;">
+      <div class="row wrap" role="group" aria-label="Agent">
+        {clients.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            class={`btn sm ${c.id === client.id ? 'primary' : 'ghost'}`}
+            aria-pressed={c.id === client.id}
+            onClick={() => setChosen(c.id)}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <CopyBlock caption={client.where} text={client.text} />
+      <p class="dim" style="margin:0;">
+        The agent&apos;s computer must trust this panel&apos;s certificate. If your browser warned you about it, use the SSH way below.
+      </p>
+    </div>
+  );
 }
 
 function ScopePicker({
@@ -83,6 +119,11 @@ function ScopePicker({
       {renderGroup('Read', groups.read)}
       {renderGroup('Write', groups.write)}
       {renderGroup('Manage', groups.manage)}
+      {mixesLogsAndChanges(value) && (
+        <InlineNotice kind="danger">
+          Logs and container output contain text from strangers, which can try to steer an agent. Safer: one token for reading and a second one for changes.
+        </InlineNotice>
+      )}
     </div>
   );
 }
@@ -193,17 +234,6 @@ export function PluginMCPIntegrationView({ plugin }: Readonly<{ plugin: PluginVe
     }
   };
 
-  const copySnippet = async () => {
-    if (!createdSecret) return;
-    const snippet = mcpJsonSnippet(createdSecret);
-    try {
-      await navigator.clipboard.writeText(snippet);
-      toast('mcp.json copied');
-    } catch {
-      toast('Copy failed — select text manually', 'error');
-    }
-  };
-
   return (
     <Page
       title="MCP Integration"
@@ -216,27 +246,26 @@ export function PluginMCPIntegrationView({ plugin }: Readonly<{ plugin: PluginVe
       )}
     >
       <InlineNotice kind="info">
-        Tokens are shown <strong>once</strong> at creation. MCP clients use <span class="mono">X-Gosite-Access-Token</span> — never your panel password.
+        An agent connects to <span class="mono">{globalThis.location.origin}/mcp</span> with a token, never your panel password. A token is shown <strong>once</strong>. Every change an agent makes needs a second, confirming call and lands in the audit log under the token&apos;s label.
       </InlineNotice>
 
       {createdSecret && (
         <section class="card integration-secret-card">
           <div class="card-head">
             <h3><IconShield /> New token — copy now</h3>
-            <button type="button" class="btn sm ghost" onClick={copySnippet}><IconCopy /> Copy mcp.json</button>
           </div>
           <div class="card-body">
             <Field label="Access token">
               <input class="input mono" readOnly value={createdSecret} onFocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
             </Field>
-            <pre class="logbox integration-mcp-json">{mcpJsonSnippet(createdSecret)}</pre>
+            <ConnectClients token={createdSecret} />
           </div>
         </section>
       )}
 
       <AsyncView state={state} loadingLabel="Loading tokens">
         {(rows) => rows.length === 0 ? (
-          <EmptyState title="No integration tokens" hint="Generate a scoped token to connect Cursor, Claude Desktop, or OpenClaw." />
+          <EmptyState title="No integration tokens" hint="Generate a token to connect Claude Code, Cursor, Codex, or another agent." />
         ) : (
           <div class="integration-token-list">
             {rows.map((row) => (
@@ -251,6 +280,14 @@ export function PluginMCPIntegrationView({ plugin }: Readonly<{ plugin: PluginVe
           </div>
         )}
       </AsyncView>
+
+      <section class="card" style="margin-top:16px;">
+        <div class="card-head"><h3>Without a token</h3></div>
+        <div class="card-body col" style="gap:14px;">
+          <CopyBlock caption="The same tools over SSH, read-only. Use it as the command of a local (stdio) MCP server. Add --allow-changes to the end to allow changes." text={SSH_COMMAND} />
+          <CopyBlock caption="Claude Code and VS Code load the gosite skill from this server by themselves. For Codex, Cursor, and others, install it once." text={SKILL_COMMAND} />
+        </div>
+      </section>
 
       {createOpen && (
         <Modal title="Generate integration token" onClose={() => setCreateOpen(false)}>
