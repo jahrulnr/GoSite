@@ -1,4 +1,4 @@
-FROM node:20-bookworm AS webbuilder
+FROM node:24-bookworm AS webbuilder
 
 WORKDIR /src
 COPY web/package.json web/package-lock.json ./web/
