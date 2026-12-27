@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ssl, websites } from '../api/endpoints';
-import type { Website, WebsiteCreateRequest } from '../api/types';
+import type { Website, WebsiteCreateRequest, WebsiteUpdateRequest } from '../api/types';
 import {
   IconEdit,
   IconPause,
@@ -20,18 +20,21 @@ import { useAction, useAsync } from '../lib/hooks';
 import { validateSiteNginx } from '../lib/nginxValidate';
 import { useStore } from '../lib/store';
 
+/** The fields that differ from the site as it was loaded. */
+export function changedFields(site: Website, form: WebsiteCreateRequest): WebsiteUpdateRequest {
+  const out: WebsiteUpdateRequest = {};
+  if (form.name !== site.name) out.name = form.name;
+  if (form.domain !== site.domain) out.domain = form.domain;
+  if (form.type !== site.type) out.type = form.type;
+  if (form.type === 'static' && (out.type || form.path !== site.path)) out.path = form.path;
+  if (form.type === 'proxy' && (out.type || form.upstream !== site.upstream)) out.upstream = form.upstream;
+  if (Boolean(form.active) !== site.active) out.active = Boolean(form.active);
+  return out;
+}
+
 export function WebsiteModal({ site, onClose, onSaved }: Readonly<{ site: Website; onClose: () => void; onSaved: () => void }>) {
   const { meta, toast } = useStore();
   const pathHint = meta?.websites?.static_path_hint ?? '';
-  const webRoot = meta?.websites?.web_root ?? '';
-  const proxyPathFor = (body: WebsiteCreateRequest) => {
-    if (body.type !== 'proxy' || body.path) return body.path;
-    const slug = (body.name || body.domain || 'proxy')
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'proxy';
-    return `${webRoot.replace(/\/+$/, '')}/${slug}`.replace(/^\/\//, '/');
-  };
   const initialPath = site.path || (site.id ? '' : (site.type === 'proxy' ? '' : pathHint));
   const [form, setForm] = useState<WebsiteCreateRequest>({
     name: site.name,
@@ -42,24 +45,22 @@ export function WebsiteModal({ site, onClose, onSaved }: Readonly<{ site: Websit
     active: site.active,
   });
   const [validation, setValidation] = useState<{ text: string; ok: boolean }>();
-  const save = useAction(async (body: WebsiteCreateRequest) => {
-    if (site.id) await websites.update(site.id, body);
-    else await websites.create(body);
+  const save = useAction((force: boolean) => {
+    if (!site.id) return websites.create(payload());
+    const body = changedFields(site, form);
+    return websites.update(site.id, force ? { ...body, force } : body);
   });
   const validate = useAction(websites.validate);
 
   const setField = (key: keyof WebsiteCreateRequest, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
   const onTypeChange = (type: string) => {
     setForm((current) => {
-      if (type === 'proxy') {
-        // Proxy sites don't use a user-visible path; clear it so a unique slug is generated.
-        return { ...current, type, path: '' };
-      }
+      if (type === 'proxy') return { ...current, type, path: '' };
       // Static sites need a path; default to the hint if the user hasn't entered one.
       return { ...current, type, path: current.path || pathHint };
     });
   };
-  const payload = (): WebsiteCreateRequest => ({ ...form, path: proxyPathFor(form) });
+  const payload = (): WebsiteCreateRequest => ({ ...form, path: form.type === 'proxy' ? '' : form.path });
   const onValidate = async () => {
     try {
       const res = await validate.run({ ...payload(), id: site.id || undefined });
@@ -72,14 +73,28 @@ export function WebsiteModal({ site, onClose, onSaved }: Readonly<{ site: Websit
   };
   const onSubmit = async (event: Event) => {
     event.preventDefault();
-    try {
-      await save.run(payload());
+    const attempt = async (force: boolean) => {
+      const saved = await save.run(force);
       toast(`${form.domain} saved`);
+      saved?.warnings?.forEach((text) => toast(text, 'info'));
       onSaved();
+    };
+    try {
+      await attempt(false);
     } catch (err) {
-      toast(humanizeError(err as Error, meta), 'error');
+      const replace = (err as { code?: string }).code === 'CONFIG_CUSTOMIZED'
+        && globalThis.confirm(`The config of ${site.domain} was edited by hand. Changing the type writes a new one from the template. The current version is kept as a backup. Continue?`);
+      try {
+        if (!replace) throw err;
+        await attempt(true);
+      } catch (final) {
+        toast(humanizeError(final as Error, meta), 'error');
+      }
     }
   };
+  // gosite edits single values only in configs it understands.
+  const custom = site.type === 'custom' && form.type === 'custom';
+  const types = meta?.websites?.types ?? [{ value: form.type, label: form.type }];
   const pathFieldHint = form.type === 'proxy'
     ? meta?.websites?.proxy_upstream_hint
     : pathHint || `Folder inside ${meta?.websites?.web_root ?? 'web root'}`;
@@ -103,10 +118,12 @@ export function WebsiteModal({ site, onClose, onSaved }: Readonly<{ site: Websit
         </div>
         <Field label="Type" hint={meta?.websites?.types?.find((t) => t.value === form.type)?.hint}>
           <select class="select" value={form.type} onChange={(e) => onTypeChange((e.target as HTMLSelectElement).value)}>
-            {(meta?.websites?.types ?? [{ value: form.type, label: form.type }]).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            {site.type === 'custom' && <option value="custom">Custom config</option>}
+            {types.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
         </Field>
-        <Field
+        {custom && <InlineNotice kind="info">This config was written by hand. Edit its folder or upstream under Nginx config.</InlineNotice>}
+        {!custom && <Field
           label={form.type === 'proxy' ? 'Upstream' : 'Path'}
           hint={pathFieldHint}
           error={validation && !validation.ok ? validation.text : undefined}
@@ -118,7 +135,7 @@ export function WebsiteModal({ site, onClose, onSaved }: Readonly<{ site: Websit
             onInput={(e) => setField(form.type === 'proxy' ? 'upstream' : 'path', (e.target as HTMLInputElement).value)}
             required
           />
-        </Field>
+        </Field>}
         <label class="row wrap" style="font-size:13px;color:var(--text-muted);">
           <input type="checkbox" checked={Boolean(form.active)} onChange={(e) => setField('active', (e.target as HTMLInputElement).checked)} />
           <span>Active after save</span>
@@ -138,7 +155,7 @@ export function SslModal({ site, onClose }: Readonly<{ site: Website; onClose: (
   const [pub, setPub] = useState('');
   const [priv, setPriv] = useState('');
   const [streamUrl, setStreamUrl] = useState<string>();
-  const manual = useAction(() => ssl.uploadManual(site.id, pub, priv));
+  const manual = useAction(() => ssl.uploadManual(site.id, pub || String(status.data?.public_pem ?? ''), priv));
   const certbot = useAction(() => ssl.startCertbot(site.id));
 
   const saveManual = async (event: Event) => {
@@ -146,6 +163,7 @@ export function SslModal({ site, onClose }: Readonly<{ site: Website; onClose: (
     try {
       await manual.run();
       toast(`${site.domain} SSL updated`);
+      setPriv('');
       status.reload();
     } catch (err) {
       toast(humanizeError(err as Error), 'error');
@@ -177,8 +195,10 @@ export function SslModal({ site, onClose }: Readonly<{ site: Website; onClose: (
                 <div class="stat info"><div class="label">Expires</div><div class="value" style="font-size:20px;">{formatDate(data.expires_at)}</div></div>
               </div>
               <form onSubmit={saveManual}>
+                {data.self_signed && <InlineNotice kind="info">This is the self-signed placeholder, so browsers show a warning. Run Certbot or paste a certificate.</InlineNotice>}
+                {!data.self_signed && data.issuer && <div class="dim" style="font-size:12px;">Issued by {data.issuer}{data.dns_names?.length ? ` for ${data.dns_names.join(', ')}` : ''}</div>}
                 <Field label="Certificate chain"><textarea class="textarea" value={pub || String(data.public_pem ?? '')} onInput={(e) => setPub((e.target as HTMLTextAreaElement).value)} /></Field>
-                <Field label="Private key"><textarea class="textarea" value={priv || String(data.private_pem ?? '')} onInput={(e) => setPriv((e.target as HTMLTextAreaElement).value)} /></Field>
+                <Field label="Private key" hint="The saved key is never shown. Paste the key that belongs to the certificate above."><textarea class="textarea" value={priv} required onInput={(e) => setPriv((e.target as HTMLTextAreaElement).value)} /></Field>
                 {manual.error && <ErrorState error={manual.error} />}
                 {certbot.error && <ErrorState error={certbot.error} />}
                 <button type="submit" class="btn" disabled={manual.loading}>{manual.loading ? <Spinner /> : <IconEdit />} Save manual SSL</button>
@@ -196,12 +216,15 @@ function WebsiteConfigModal({ site, onClose }: Readonly<{ site: Website; onClose
   const { toast } = useStore();
   const state = useAsync(() => websites.nginxConfig(site.id), [site.id]);
   const [config, setConfig] = useState('');
+  const [hash, setHash] = useState<string>();
   const [notice, setNotice] = useState<{ kind: 'ok' | 'danger'; text: string }>();
   const test = useAction(() => websites.testNginxConfig(site.id, config));
-  const save = useAction(() => websites.updateNginxConfig(site.id, config));
+  const save = useAction(() => websites.updateNginxConfig(site.id, config, hash));
 
   useEffect(() => {
-    if (state.data !== undefined) setConfig(state.data);
+    if (state.data === undefined) return;
+    setConfig(state.data.config);
+    setHash(state.data.hash);
   }, [state.data]);
 
   const onTest = async () => {
@@ -221,7 +244,8 @@ function WebsiteConfigModal({ site, onClose }: Readonly<{ site: Website; onClose
     event.preventDefault();
     setNotice(undefined);
     try {
-      await save.run();
+      const saved = await save.run();
+      if (saved) setHash(saved.hash);
       setNotice({ kind: 'ok', text: `${site.domain} config saved` });
       toast(`${site.domain} config saved`);
     } catch (err) {
@@ -273,13 +297,20 @@ export function WebsitesView() {
   const [editing, setEditing] = useState<Website | null>(null);
   const [sslSite, setSslSite] = useState<Website | null>(null);
   const [configSite, setConfigSite] = useState<Website | null>(null);
+  // Sites can change outside this page, from the CLI or an editor.
+  const { reload } = state;
+  useEffect(() => {
+    globalThis.addEventListener('focus', reload);
+    return () => globalThis.removeEventListener('focus', reload);
+  }, [reload]);
   const toggle = useAction(websites.toggle);
   const remove = useAction(websites.remove);
 
   const onToggle = async (site: Website) => {
     try {
-      await toggle.run(site.id);
+      const res = await toggle.run(site.id);
       toast(`${site.domain} updated`);
+      res?.warnings?.forEach((text) => toast(text, 'info'));
       state.reload();
     } catch (err) {
       toast(humanizeError(err as Error, meta), 'error');
@@ -287,7 +318,7 @@ export function WebsitesView() {
   };
 
   const onRemove = async (site: Website) => {
-    if (!globalThis.confirm(`Delete ${site.domain}?`)) return;
+    if (!globalThis.confirm(`Delete the config of ${site.domain}? A backup is kept and the website files stay.`)) return;
     try {
       await remove.run(site.id, false);
       toast(`${site.domain} deleted`);
@@ -317,9 +348,11 @@ export function WebsitesView() {
                     <tr key={site.id}>
                       <td>
                         <strong>{site.name}</strong>
-                        <div class="mono dim" style="font-size:11px;">{site.domain}</div>
+                        <div class="mono dim" style="font-size:11px;">{[site.domain, ...(site.aliases ?? [])].join(' ')}</div>
+                        {site.conf && site.conf !== site.domain && <div class="mono dim" style="font-size:11px;">{site.conf}.conf</div>}
+                        {site.problem && <div style="font-size:12px;color:var(--danger);max-width:360px;white-space:normal;">{site.problem}</div>}
                       </td>
-                      <td><span class="badge info" style="font-size:10px;padding:2px 7px;">{optionLabel(meta?.websites?.types, site.type)}</span></td>
+                      <td><span class="badge info" style="font-size:10px;padding:2px 7px;">{site.type === 'custom' ? 'Custom' : optionLabel(meta?.websites?.types, site.type)}</span></td>
                       <td class="mono truncate" title={site.type === 'proxy' ? site.upstream : site.path} style="max-width:240px;">
                         {site.type === 'proxy' ? site.upstream : displayPath(meta?.websites?.web_root, site.path)}
                       </td>

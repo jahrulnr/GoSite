@@ -5,6 +5,13 @@ export function humanizeError(error: Error, meta?: UiMetaResponse): string {
   const msg = error.message;
   const lower = msg.toLowerCase();
 
+  switch ((error as { code?: string }).code) {
+    case 'CONFIG_CHANGED':
+      return 'This config changed on the server after you opened it. Copy your edit, reopen, and apply it again.';
+    case 'BUSY':
+      return 'Another nginx change is still running. Try again in a moment.';
+  }
+
   if (lower.includes('web root') || lower.includes('path outside')) {
     const hint = meta?.websites?.static_path_hint;
     return hint
@@ -42,7 +49,9 @@ export function humanizeError(error: Error, meta?: UiMetaResponse): string {
     return 'Plugin build failed in the Docker sandbox. Check docker, git, and repository build config.';
   }
 
-  return msg.replace(/_/g, ' ');
+  // Only a bare code such as NOT_FOUND reads better with spaces. Server messages
+  // name nginx directives and files, where an underscore matters.
+  return /^[A-Z0-9_]+$/.test(msg) ? msg.replace(/_/g, ' ') : msg;
 }
 
 export function humanizeValidation(

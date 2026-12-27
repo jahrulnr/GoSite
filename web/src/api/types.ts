@@ -98,12 +98,20 @@ export interface Website {
   id: number;
   name: string;
   domain: string;
+  /** Names after the first server_name. */
+  aliases?: string[];
   path: string;
+  /** static, proxy, or custom for a config gosite did not write. */
   type: string;
   upstream?: string;
   ssl: boolean;
   active: boolean;
-  config?: string;
+  /** Config file name without .conf. */
+  conf?: string;
+  /** Why the config file could not be read, if it could not. */
+  problem?: string;
+  /** Set after a change that worked but needs attention. */
+  warnings?: string[];
 }
 
 export interface WebsiteCreateRequest {
@@ -113,6 +121,17 @@ export interface WebsiteCreateRequest {
   type: string;
   upstream?: string;
   active?: boolean;
+}
+
+export interface WebsiteUpdateRequest extends Partial<WebsiteCreateRequest> {
+  /** Allow a type change to replace a hand-edited config. */
+  force?: boolean;
+}
+
+export interface SiteNginxConfig {
+  config: string;
+  /** Send this back on save so an edit made meanwhile is not overwritten. */
+  hash: string;
 }
 
 export interface WebsiteValidateResponse {
@@ -126,6 +145,7 @@ export interface WebsiteToggleResponse {
   id: number;
   active: boolean;
   message: string;
+  warnings?: string[];
 }
 
 // ---- SSL ----
@@ -135,7 +155,9 @@ export interface SslStatus {
   expired: boolean;
   expires_at?: string;
   issuer?: string;
-  [k: string]: unknown;
+  dns_names?: string[];
+  self_signed?: boolean;
+  public_pem?: string;
 }
 
 // ---- Docker ----
