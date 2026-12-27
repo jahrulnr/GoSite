@@ -12,9 +12,8 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 2 {
-		printUsage()
-		os.Exit(1)
+	if len(os.Args) < 2 || cli.Handles(os.Args[1]) {
+		os.Exit(cli.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 
 	switch os.Args[1] {
@@ -45,13 +44,8 @@ func main() {
 			fmt.Fprintf(os.Stderr, "gosite nginx-repair: %v\n", err)
 			os.Exit(1)
 		}
-	case "-h", "--help", "help":
-		printUsage()
-		os.Exit(0)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown subcommand: %s\n", os.Args[1])
-		printUsage()
-		os.Exit(1)
+		os.Exit(cli.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 }
 
@@ -77,15 +71,4 @@ func runMigrate() error {
 	}
 	fmt.Println("gosite migrate: migrations applied")
 	return nil
-}
-
-func printUsage() {
-	fmt.Println(`gosite — BangunSite migration panel (Go backend)
-
-Usage:
-  gosite serve         Start HTTPS API server
-  gosite init          First-boot storage initialization
-  gosite migrate       Apply database migrations
-  gosite plugin        Plugin remote install CLI (list, resolve, install, catalog)
-  gosite nginx-repair  Test nginx config and apply safe automatic fixes`)
 }

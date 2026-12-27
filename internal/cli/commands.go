@@ -1,0 +1,102 @@
+package cli
+
+// commands lists every command in the order help shows them.
+func commands() []command {
+	siteArg := "SITE"
+	return []command{
+		{name: "status", summary: "Show versions, nginx state, and site counts", run: runStatus},
+		{name: "doctor", summary: "Check nginx, sites, certificates, and leftovers of older versions",
+			detail: "Read-only. Exits 1 when it finds an error, 0 when there are only warnings.", run: runDoctor},
+
+		{name: "site list", summary: "List websites as nginx has them", run: siteList},
+		{name: "site show", args: siteArg, summary: "Show one website", run: siteShow, minArgs: 1, maxArgs: 1},
+		{name: "site create", args: "DOMAIN (--root DIR | --proxy URL)", summary: "Create and enable a website", mutates: true,
+			detail: "Writes site.d/DOMAIN.conf from the template, tests the whole nginx config, then reloads.\n" +
+				"The site starts with a self-signed certificate; follow with `gosite ssl issue DOMAIN`.\n" +
+				"Without --root or --proxy the folder is WEB_ROOT/DOMAIN.",
+			run: siteCreate, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+				c.stringFlag("root", "document root inside the web root (static site)")
+				c.stringFlag("proxy", "upstream such as http://app:3000 (reverse proxy)")
+				c.stringFlag("name", "label shown in the panel")
+				c.boolFlag("disabled", "create the config without enabling it")
+			}},
+		{name: "site update", args: siteArg, summary: "Change single values and keep the rest of the config", mutates: true,
+			detail: "Only the values given are replaced, comments and custom directives stay.\n" +
+				"Changing --type writes a fresh config from the template, so it needs --force when the config was edited by hand.",
+			run: siteUpdate, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+				c.stringFlag("domain", "new main domain")
+				c.stringFlag("root", "new document root")
+				c.stringFlag("proxy", "new upstream")
+				c.stringFlag("type", "static or proxy")
+				c.stringFlag("name", "new label, empty to use the domain")
+				c.boolFlag("force", "allow --type to replace a hand-edited config")
+			}},
+		{name: "site enable", args: siteArg, summary: "Enable a website and reload nginx", mutates: true, run: siteEnable, minArgs: 1, maxArgs: 1, flags: repairFlag},
+		{name: "site disable", args: siteArg, summary: "Disable a website and keep its config", mutates: true, run: siteDisable, minArgs: 1, maxArgs: 1},
+		{name: "site delete", args: siteArg, summary: "Delete a website's config, keeping a backup", mutates: true,
+			detail: "Undo with `gosite site restore SITE --enable`. --files also deletes the document root, which cannot be undone, so it needs --yes.",
+			run:    siteDelete, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+				c.boolFlag("files", "also delete the document root")
+				c.boolFlag("yes", "confirm --files")
+			}},
+		{name: "site config get", args: siteArg, summary: "Print the nginx config and its hash", run: configGet, minArgs: 1, maxArgs: 1},
+		{name: "site config set", args: siteArg + " --file FILE", summary: "Replace the nginx config after testing it", mutates: true,
+			detail: "FILE may be - for standard input. Pass the hash from `site config get` as --if-match so an edit made meanwhile is not lost.",
+			run:    configSet, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+				c.stringFlag("file", "file to read, - for standard input")
+				c.stringFlag("if-match", "only write when the current config has this hash")
+			}},
+		{name: "site config backups", args: siteArg, summary: "List saved versions, also of a deleted site", run: configBackups, minArgs: 1, maxArgs: 1},
+		{name: "site restore", args: siteArg, summary: "Bring back a saved config, also of a deleted site", mutates: true, run: siteRestore, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+			c.stringFlag("backup", "name from `site config backups`, newest different version by default")
+			c.boolFlag("enable", "enable the site as well")
+		}},
+		{name: "site logs", args: siteArg, summary: "Print the last lines of a website's log", run: siteLogs, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+			c.boolFlag("error", "error log instead of access log")
+			c.stringFlag("lines", "number of lines, 100 by default")
+		}},
+		{name: "site export-legacy", summary: "Refresh the old websites table before a downgrade", mutates: true,
+			detail: "Older gosite versions keep vhost data in SQLite. Run this right before starting one.", run: siteExportLegacy},
+
+		{name: "nginx test", summary: "Run nginx -t on the live config", run: nginxTest},
+		{name: "nginx reload", summary: "Test, then reload nginx", mutates: true, run: nginxReload},
+		{name: "nginx repair", summary: "Apply the automatic fixes for a config that fails its test", mutates: true,
+			detail: "May comment out directives nginx rejects and swap missing certificates for the self-signed one.", run: nginxRepair},
+		{name: "nginx config get", args: "global|default", summary: "Print nginx.conf or the default server", run: nginxConfigGet, minArgs: 1, maxArgs: 1},
+		{name: "nginx config set", args: "global|default --file FILE", summary: "Replace nginx.conf or the default server after testing it", mutates: true,
+			run: nginxConfigSet, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+				c.stringFlag("file", "file to read, - for standard input")
+			}},
+
+		{name: "ssl list", summary: "List certificates and when they expire", run: sslList, flags: func(c *call) {
+			c.stringFlag("expiring", "only those expiring within this many days")
+		}},
+		{name: "ssl show", args: siteArg, summary: "Show the certificate of one website", run: sslShow, minArgs: 1, maxArgs: 1},
+		{name: "ssl issue", args: siteArg, summary: "Get a Let's Encrypt certificate with certbot", mutates: true,
+			detail: "Runs in the foreground and prints certbot's output. DNS must already point here and port 80 must be reachable.",
+			run:    sslIssue, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+				c.boolFlag("all-names", "include the site's aliases")
+				c.boolFlag("staging", "use the Let's Encrypt test environment")
+			}},
+		{name: "ssl import", args: siteArg + " --cert FILE --key FILE", summary: "Use a certificate you already have", mutates: true, run: sslImport, minArgs: 1, maxArgs: 1, flags: func(c *call) {
+			c.stringFlag("cert", "PEM file with the certificate chain")
+			c.stringFlag("key", "PEM file with the private key")
+		}},
+
+		{name: "cron list", summary: "List cron jobs", run: cronList},
+		{name: "cron add", summary: "Add a cron job", args: "--name NAME --every min|hour|day|month --command COMMAND", mutates: true, run: cronAdd, flags: cronFlags},
+		{name: "cron update", args: "ID", summary: "Change a cron job", mutates: true, run: cronUpdate, minArgs: 1, maxArgs: 1, flags: cronFlags},
+		{name: "cron delete", args: "ID", summary: "Delete a cron job", mutates: true, run: cronDelete, minArgs: 1, maxArgs: 1},
+		{name: "cron run", args: "ID", summary: "Run a cron job now and print its output", mutates: true, run: cronRun, minArgs: 1, maxArgs: 1},
+	}
+}
+
+func repairFlag(c *call) {
+	c.boolFlag("repair", "comment out directives nginx rejects instead of failing")
+}
+
+func cronFlags(c *call) {
+	c.stringFlag("name", "job name")
+	c.stringFlag("every", "min, hour, day, or month")
+	c.stringFlag("command", "shell command")
+}
