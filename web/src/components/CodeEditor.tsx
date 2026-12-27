@@ -97,7 +97,7 @@ export function CodeEditor({
   validateDelayMs = 800,
 }: Readonly<CodeEditorProps>) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<EditorView>();
+  const viewRef = useRef<EditorView | undefined>(undefined);
   const onChangeRef = useRef(onChange);
   const validateRef = useRef(onValidate);
   onChangeRef.current = onChange;
