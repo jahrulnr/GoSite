@@ -9,7 +9,7 @@
 3. When unsure, try `staging: true` first. Let's Encrypt allows 5 failed tries per hour for a name. Run it again without staging for the real one.
 4. An answer with `running: true` means certbot needs more time. Look again with `get_site` after a minute.
 
-The default cron job renews certificates daily, from 30 days before the end. A certificate with fewer than 20 days left means that renewal fails; `issue_certificate` shows why.
+The default cron job renews certificates daily, from 30 days before the end. So a Let's Encrypt certificate with fewer than 20 days left means that renewal fails; `issue_certificate` shows why. A certificate with the note `imported by hand` is never renewed: the user brings a new one, or you switch to Let's Encrypt with `issue_certificate`.
 
 ## When certbot fails
 

@@ -14,8 +14,8 @@ gosite runs websites behind nginx in one Docker container. Its MCP tools and the
 | Is everything OK? | `server_overview` | `gosite doctor` |
 | Why does this site fail? | `diagnose_site` with `site`, and `path` if one page fails | `gosite site diagnose SITE` |
 | Which certificates expire soon? | `list_sites` with `cert_expires_within_days: 30` | `gosite ssl list --expiring 30` |
-| Which site has the most errors? | `traffic_summary` with `sort_by: errors` | none |
-| Which pages or clients cause them? | `search_logs` with `status: 5xx` and `group_by: path` or `client` | `gosite site logs SITE` |
+| Which site has the most errors? | `traffic_summary` with `sort_by: errors` | `gosite traffic --sort errors` |
+| Which pages or clients cause them? | `search_logs` with `status: 5xx` and `group_by: path` or `client` | `gosite site logs SITE --status 5xx --group-by path` |
 | What changed on this site? | `get_site` with `include: [history]` | `gosite site config backups SITE` |
 | Add a reverse proxy | `create_site` with `type: proxy`, `upstream: http://container:port` | `gosite site create DOMAIN --proxy URL` |
 | Point a proxy elsewhere | `update_site` with `upstream` | `gosite site update SITE --proxy URL` |

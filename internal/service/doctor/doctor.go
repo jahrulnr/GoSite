@@ -139,16 +139,20 @@ func (s *Service) checkSite(st site.Site, add func(level, check, subject, messag
 		return
 	}
 	cert := s.SSL.Describe(st)
-	issue := "gosite ssl issue " + st.Conf
+	issue, renew, note := "gosite ssl issue "+st.Conf, "certbot renew", ""
+	if cert.Imported {
+		renew = issue + ", or gosite ssl import " + st.Conf + " with a new one"
+		note = "; it was imported by hand, so nothing renews it"
+	}
 	switch {
 	case cert.ExpiresAt == nil:
 		add(LevelError, "certificate", st.Domain, "cannot read "+cert.CertPath, issue)
 	case cert.SelfSigned:
 		add(LevelWarning, "certificate", st.Domain, "uses the self-signed placeholder, so browsers warn", issue)
 	case cert.Expired:
-		add(LevelError, "certificate", st.Domain, "expired on "+cert.ExpiresAt.Format(time.DateOnly), issue)
+		add(LevelError, "certificate", st.Domain, "expired on "+cert.ExpiresAt.Format(time.DateOnly)+note, issue)
 	case time.Until(*cert.ExpiresAt) < 14*24*time.Hour:
-		add(LevelWarning, "certificate", st.Domain, "expires on "+cert.ExpiresAt.Format(time.DateOnly), "certbot renew")
+		add(LevelWarning, "certificate", st.Domain, "expires on "+cert.ExpiresAt.Format(time.DateOnly)+note, renew)
 	}
 }
 

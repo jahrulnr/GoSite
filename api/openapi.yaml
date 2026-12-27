@@ -3421,6 +3421,9 @@ components:
         self_signed:
           type: boolean
           description: True for the placeholder a new site starts with
+        imported:
+          type: boolean
+          description: True for an uploaded certificate, which nothing renews
         public_pem:
           type: string
 

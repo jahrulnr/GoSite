@@ -113,7 +113,7 @@ For Claude Code without MCP, use `~/.claude/skills` instead. Run it again after 
 
 ## Command line or MCP?
 
-If the agent has a shell on the server, the [command line](./cli.md) is enough and also covers cron jobs, the global nginx config, and deleting files. MCP helps when there is no shell, when an agent should only read or only do some things, when several people share a server, and for log and traffic questions, which it counts on the server.
+If the agent has a shell on the server, the [command line](./cli.md) is enough and also covers cron jobs, the global nginx config, and deleting files. MCP helps when there is no shell, when an agent should only read or only do some things, and when several people share a server.
 
 ## Problems
 

@@ -93,6 +93,7 @@ func (s *Service) Diagnose(ctx context.Context, st site.Site, path string) Diagn
 			step("document root", true, "%s has %d entries", st.Root, len(entries))
 		}
 	}
+	placeholder := false
 	if st.SSL() {
 		cert := s.SSL.Describe(st)
 		switch {
@@ -101,9 +102,15 @@ func (s *Service) Diagnose(ctx context.Context, st site.Site, path string) Diagn
 		case cert.Expired:
 			step("certificate", false, "expired on %s", cert.ExpiresAt.Format(time.DateOnly))
 		case cert.SelfSigned:
-			step("certificate", false, "self-signed placeholder, so browsers warn")
+			// A working site with a job left to do, not a broken one.
+			step("certificate", true, "self-signed placeholder, so browsers warn until a real one is issued")
+			placeholder = true
 		default:
-			step("certificate", true, "valid until %s", cert.ExpiresAt.Format(time.DateOnly))
+			note := ""
+			if cert.Imported {
+				note = ", imported by hand, so nothing renews it"
+			}
+			step("certificate", true, "valid until %s%s", cert.ExpiresAt.Format(time.DateOnly), note)
 		}
 	}
 
@@ -133,7 +140,10 @@ func (s *Service) Diagnose(ctx context.Context, st site.Site, path string) Diagn
 	}
 	if d.Cause == "" {
 		d.Healthy = true
-		d.Cause = "nothing is wrong right now; look at the logs for earlier errors"
+		d.Cause = "nothing is wrong right now; the logs show earlier errors"
+		if placeholder {
+			d.Cause = "the site works, but with a self-signed placeholder certificate, so browsers warn"
+		}
 	}
 	return d
 }

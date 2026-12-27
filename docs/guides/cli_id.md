@@ -46,6 +46,8 @@ gosite doctor                 # config rusak, sertifikat kedaluwarsa, upstream m
 gosite site diagnose shop.example.com --path /cart   # kenapa gagal: config, upstream, sertifikat, satu request
 gosite site show shop.example.com
 gosite site logs shop.example.com --error --lines 50
+gosite site logs shop.example.com --status 5xx --since 24h --group-by path   # halaman mana yang gagal
+gosite traffic --sort errors                                                 # situs mana paling banyak gagal
 ```
 
 `doctor` hanya membaca. Exit code 1 kalau ada yang rusak, 0 kalau cuma peringatan.

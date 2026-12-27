@@ -11,6 +11,6 @@ Run it inside the container: `docker exec gosite gosite COMMAND`, or `ssh HOST d
 
 The command line is enough when you have a shell on the server. It also does things that MCP does not: add, change, and run cron jobs, edit the global nginx config, delete site files, import a certificate.
 
-MCP fits when there is no shell, when access should be limited to some actions or to reading, when changes should be tied to a named token in the audit log, and for log searches and traffic totals, which it counts on the server instead of printing lines.
+MCP fits when there is no shell, when access should be limited to some actions or to reading, and when changes should be tied to a named token in the audit log.
 
 Output of the command line is not filtered. `gosite site config get` and `gosite cron list` print secrets that MCP hides.

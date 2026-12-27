@@ -6,9 +6,13 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jahrulnr/gosite/internal/repository/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -73,4 +77,24 @@ func TestSiteDiagnose(t *testing.T) {
 	assert.NotEmpty(t, r.Data["cause"])
 	text := l.text("site", "diagnose", "a.example.com").stdout
 	assert.Contains(t, text, "FAIL  upstream")
+}
+
+func TestTrafficAndLogSearch(t *testing.T) {
+	l := newLab(t)
+	l.ok("site", "create", "a.example.com")
+	dir := filepath.Join(l.Storage, "logs")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	line := `src="1.1.1.1" time_local="` + time.Now().UTC().Format("02/Jan/2006:15:04:05 +0000") + `" status="502" uri_path="/cart" http_method="GET"` + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "access-a.example.com.log"), []byte(line+line), 0o644))
+	r := l.ok("site", "logs", "a.example.com", "--status", "5xx", "--since", "1h", "--group-by", "path")
+	assert.EqualValues(t, 2, r.Data["matched"])
+	assert.Contains(t, l.text("site", "logs", "a.example.com", "--status", "5xx", "--group-by", "path").stdout, "/cart")
+	assert.Equal(t, ExitInvalid, l.json("site", "logs", "a.example.com", "--since", "soon").exit)
+
+	require.NoError(t, sqlite.NewTrafficMetricsRepository(l.DB).UpsertBucket(context.Background(),
+		sqlite.TrafficBucket{BucketTS: time.Now().UTC().Add(-time.Minute), Site: "a.example.com", Requests: 4, S5xx: 1}))
+	r = l.ok("traffic", "--sort", "errors")
+	assert.EqualValues(t, 25, r.Data["total"].(map[string]any)["percent_5xx"])
+	assert.Contains(t, l.text("traffic", "--range", "1h").stdout, "25.0%")
+	assert.Equal(t, ExitInvalid, l.json("traffic", "--range", "9y").exit)
 }

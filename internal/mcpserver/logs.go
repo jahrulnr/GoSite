@@ -1,14 +1,10 @@
 package mcpserver
 
 import (
-	"cmp"
 	"context"
-	"math"
-	"slices"
-	"strconv"
-	"strings"
 	"time"
 
+	"github.com/jahrulnr/gosite/internal/observability/grafanalite"
 	"github.com/jahrulnr/gosite/internal/service/logs"
 )
 
@@ -39,22 +35,8 @@ type searchLogsInput struct {
 	Limit    int    `json:"limit,omitempty" jsonschema:"20 by default, 100 at most"`
 }
 
-func parseSince(v string) (time.Time, error) {
-	if v == "" {
-		return time.Time{}, nil
-	}
-	if days, ok := strings.CutSuffix(v, "d"); ok {
-		if n, err := strconv.Atoi(days); err == nil && n > 0 {
-			return time.Now().AddDate(0, 0, -n), nil
-		}
-	} else if d, err := time.ParseDuration(v); err == nil && d > 0 {
-		return time.Now().Add(-d), nil
-	}
-	return time.Time{}, invalid("since must be a duration such as 30m, 6h, or 7d")
-}
-
 func (s *session) searchLogs(ctx context.Context, in searchLogsInput) (reply, error) {
-	since, err := parseSince(in.Since)
+	since, err := logs.ParseSince(in.Since)
 	if err != nil {
 		return reply{}, err
 	}
@@ -93,52 +75,16 @@ type trafficInput struct {
 
 func (s *session) trafficSummary(ctx context.Context, in trafficInput) (reply, error) {
 	in.Range = orElse(in.Range, "24h")
-	totals, err := s.Metrics.SiteTotals(ctx, in.Range)
+	all, sites, err := s.Metrics.Ranking(ctx, in.Range, in.SortBy)
 	if err != nil {
 		return reply{}, err
 	}
-	type trafficRow struct {
-		Site     string  `json:"site"`
-		Requests int     `json:"requests"`
-		S5xx     int     `json:"errors_5xx"`
-		S4xx     int     `json:"errors_4xx"`
-		Percent  float64 `json:"percent_5xx"`
-		Bytes    int     `json:"bytes"`
-	}
-	rows := make([]trafficRow, len(totals))
-	sum := trafficRow{Site: "all"}
-	for i, t := range totals {
-		rows[i] = trafficRow{Site: t.Site, Requests: t.Requests, S5xx: t.S5xx, S4xx: t.S4xx, Bytes: t.Bytes}
-		sum.Requests, sum.S5xx, sum.S4xx, sum.Bytes = sum.Requests+t.Requests, sum.S5xx+t.S5xx, sum.S4xx+t.S4xx, sum.Bytes+t.Bytes
-	}
-	for _, r := range append([]*trafficRow{&sum}, pointers(rows)...) {
-		if r.Requests > 0 {
-			r.Percent = math.Round(float64(r.S5xx)*1000/float64(r.Requests)) / 10
-		}
-	}
-	slices.SortStableFunc(rows, func(a, b trafficRow) int {
-		switch in.SortBy {
-		case "errors":
-			return cmp.Or(cmp.Compare(b.S5xx, a.S5xx), cmp.Compare(b.S4xx, a.S4xx))
-		case "bytes":
-			return cmp.Compare(b.Bytes, a.Bytes)
-		}
-		return cmp.Compare(b.Requests, a.Requests)
-	})
-	_, to := page(0, in.Limit, len(rows), 10, 100)
+	_, to := page(0, in.Limit, len(sites), 10, 100)
 	return reply{data: struct {
-		Range string       `json:"range"`
-		Note  string       `json:"note"`
-		Total trafficRow   `json:"total"`
-		Count int          `json:"sites_with_traffic"`
-		Sites []trafficRow `json:"sites"`
-	}{in.Range, "counted every 5 minutes, so the last few minutes may be missing", sum, len(rows), rows[:to]}}, nil
-}
-
-func pointers[T any](s []T) []*T {
-	out := make([]*T, len(s))
-	for i := range s {
-		out[i] = &s[i]
-	}
-	return out
+		Range string                    `json:"range"`
+		Note  string                    `json:"note"`
+		Total grafanalite.SiteTraffic   `json:"total"`
+		Count int                       `json:"sites_with_traffic"`
+		Sites []grafanalite.SiteTraffic `json:"sites"`
+	}{in.Range, "counted every 5 minutes, so the last few minutes may be missing", all, len(sites), sites[:to]}}, nil
 }

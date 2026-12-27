@@ -61,8 +61,11 @@ type Status struct {
 	Issuer    string     `json:"issuer,omitempty"`
 	DNSNames  []string   `json:"dns_names,omitempty"`
 	// SelfSigned is true for the placeholder a new site starts with.
-	SelfSigned bool   `json:"self_signed"`
-	PublicPEM  string `json:"public_pem,omitempty"`
+	SelfSigned bool `json:"self_signed"`
+	// Imported is true for a certificate someone uploaded. certbot does not
+	// know it, so nothing renews it.
+	Imported  bool   `json:"imported"`
+	PublicPEM string `json:"public_pem,omitempty"`
 }
 
 // ManualInput holds PEM content for manual SSL upload.
@@ -263,6 +266,7 @@ func (s *Service) Describe(st site.Site) Status {
 		CertPath:   st.CertPath,
 		KeyPath:    st.KeyPath,
 		SelfSigned: s.nginx.IsPlaceholderCertificate(st.CertPath),
+		Imported:   filepath.Dir(filepath.Dir(st.CertPath)) == filepath.Dir(s.manualDir("x")),
 	}
 	data, err := os.ReadFile(st.CertPath)
 	if err != nil {

@@ -171,6 +171,7 @@ type siteRow struct {
 	Enabled bool     `json:"enabled"`
 	Cert    string   `json:"cert"`
 	Days    *int     `json:"cert_days_left,omitempty"`
+	Note    string   `json:"cert_note,omitempty"`
 	Problem string   `json:"problem,omitempty"`
 }
 
@@ -192,6 +193,9 @@ func (s *session) row(st site.Site) siteRow {
 		r.Cert = "expired"
 	default:
 		r.Cert = "valid"
+	}
+	if c.Imported {
+		r.Note = "imported by hand, so nothing renews it"
 	}
 	if c.ExpiresAt != nil && !c.SelfSigned {
 		days := int(math.Floor(time.Until(*c.ExpiresAt).Hours() / 24))
@@ -470,7 +474,10 @@ func (s *session) listCronJobs(ctx context.Context) (reply, error) {
 	}
 	rows := []cronRow{}
 	for _, j := range jobs {
-		r := cronRow{ID: j.ID, Name: j.Name, Every: j.RunEvery, Command: j.Payload, LastRun: j.ExecutedAt}
+		r := cronRow{ID: j.ID, Name: j.Name, Every: j.RunEvery, Command: j.Payload, LastRun: j.ExecutedAt, LastDone: "has not run yet"}
+		if j.ExecutedAt != nil {
+			r.LastDone = "unknown"
+		}
 		if runs, err := s.Jobs.List(ctx, sqlite.JobFilter{Wheres: []string{"job_type = 'cron'", "name = ?"}, Args: []any{j.Name}, Limit: 1}); err == nil && len(runs) > 0 {
 			r.LastDone, r.Error = runs[0].Status, runs[0].Error
 		}

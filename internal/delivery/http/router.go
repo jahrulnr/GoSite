@@ -288,8 +288,10 @@ func mcpAccess(tokens *pluginsvc.IntegrationTokenService) func(*http.Request) (m
 		}
 		return mcpserver.Access{
 			Scopes: token.Scopes, Actor: "mcp:" + label,
-			Meta:  map[string]any{"token_id": token.Row.ID, "client_ip": ip},
-			OnUse: func(tool string) { tokens.RecordUse(context.WithoutCancel(r.Context()), token.Row.ID, "/mcp/"+tool, ip) },
+			Meta: map[string]any{"token_id": token.Row.ID, "client_ip": ip},
+			OnUse: func(tool string) {
+				tokens.RecordUse(context.WithoutCancel(r.Context()), token.Row.ID, "/mcp/"+tool, ip)
+			},
 			Grant: "the operator adds scopes to this token in the panel, page MCP Integration",
 		}, nil
 	}

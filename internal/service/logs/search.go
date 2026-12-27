@@ -300,3 +300,19 @@ func parseLine(kind, line string) Entry {
 	}
 	return e
 }
+
+// ParseSince turns a duration such as 30m, 6h, or 7d into a point in time.
+// Empty means no limit.
+func ParseSince(v string) (time.Time, error) {
+	if v == "" {
+		return time.Time{}, nil
+	}
+	if days, ok := strings.CutSuffix(v, "d"); ok {
+		if n, err := strconv.Atoi(days); err == nil && n > 0 {
+			return time.Now().AddDate(0, 0, -n), nil
+		}
+	} else if d, err := time.ParseDuration(v); err == nil && d > 0 {
+		return time.Now().Add(-d), nil
+	}
+	return time.Time{}, apperror.New(apperror.CodeInvalidInput, "since must be a duration such as 30m, 6h, or 7d")
+}

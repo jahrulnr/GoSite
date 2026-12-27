@@ -115,7 +115,7 @@ Untuk Claude Code tanpa MCP, pakai `~/.claude/skills`. Jalankan lagi setelah GoS
 
 ## Command line atau MCP?
 
-Kalau agen punya shell di server, [command line](./cli_id.md) sudah cukup dan juga mencakup cron, config nginx global, dan penghapusan file. MCP berguna ketika tidak ada shell, ketika agen hanya boleh membaca atau melakukan sebagian hal, ketika server dipakai beberapa orang, dan untuk pertanyaan soal log dan trafik, yang dihitung di server.
+Kalau agen punya shell di server, [command line](./cli_id.md) sudah cukup dan juga mencakup cron, config nginx global, dan penghapusan file. MCP berguna ketika tidak ada shell, ketika agen hanya boleh membaca atau melakukan sebagian hal, dan ketika server dipakai beberapa orang.
 
 ## Masalah
 

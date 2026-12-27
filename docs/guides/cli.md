@@ -46,6 +46,8 @@ gosite doctor                 # broken configs, expired certificates, dead upstr
 gosite site diagnose shop.example.com --path /cart   # why it fails: config, upstream, certificate, one request
 gosite site show shop.example.com
 gosite site logs shop.example.com --error --lines 50
+gosite site logs shop.example.com --status 5xx --since 24h --group-by path   # which pages fail
+gosite traffic --sort errors                                                 # which site fails most
 ```
 
 `doctor` only reads. It exits with 1 when something is broken and 0 when it only has warnings.
