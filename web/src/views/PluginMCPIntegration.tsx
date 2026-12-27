@@ -48,7 +48,7 @@ function CopyBlock({ caption, text }: Readonly<{ caption: string; text: string }
   const { toast } = useStore();
   return (
     <div>
-      <div class="row wrap" style="justify-content:space-between;">
+      <div class="integration-copy-head">
         <span class="dim">{caption}</span>
         <button type="button" class="btn sm ghost" onClick={() => copyText(text, toast)}><IconCopy /> Copy</button>
       </div>
@@ -246,7 +246,7 @@ export function PluginMCPIntegrationView({ plugin }: Readonly<{ plugin: PluginVe
       )}
     >
       <InlineNotice kind="info">
-        An agent connects to <span class="mono">{globalThis.location.origin}/mcp</span> with a token, never your panel password. A token is shown <strong>once</strong>. Every change an agent makes needs a second, confirming call and lands in the audit log under the token&apos;s label.
+        <span>An agent connects to <span class="mono">{globalThis.location.origin}/mcp</span> with a token, never your panel password. A token is shown <strong>once</strong>. Every change an agent makes needs a second, confirming call and lands in the audit log under the token&apos;s label.</span>
       </InlineNotice>
 
       {createdSecret && (
