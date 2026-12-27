@@ -175,6 +175,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Result, error) {
 		return Result{}, err
 	}
 	if in.DryRun {
+		// The test borrowed the default certificate. Show the config as it
+		// will be, with the site's own.
+		cert, key, _ = s.nginx.SiteCertificate(in.Domain)
+		if content, err = s.render(in.Type, in.Domain, in.Path, in.Upstream, cert, key); err != nil {
+			return Result{}, err
+		}
+		res.Config = content
 		res.Site = site.Site{Name: orDefault(in.Name, in.Domain), SiteInfo: nginx.SiteInfo{
 			Conf: in.Domain, Domain: in.Domain, Type: in.Type, Root: in.Path, Upstream: in.Upstream, Enabled: in.Active,
 			CertPath: cert, KeyPath: key, Content: content,
