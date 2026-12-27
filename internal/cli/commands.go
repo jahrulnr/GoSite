@@ -55,6 +55,10 @@ func commands() []command {
 			c.boolFlag("error", "error log instead of access log")
 			c.stringFlag("lines", "number of lines, 100 by default")
 		}},
+		{name: "site diagnose", args: siteArg, summary: "Find out why a website does not work", run: siteDiagnose, minArgs: 1, maxArgs: 1,
+			detail: "Checks the config, the upstream or document root, and the certificate, then asks nginx for a page.\n" +
+				"Read-only. Exits 1 when it finds a cause.",
+			flags: func(c *call) { c.stringFlag("path", "page to ask for, / by default") }},
 		{name: "site export-legacy", summary: "Refresh the old websites table before a downgrade", mutates: true,
 			detail: "Older gosite versions keep vhost data in SQLite. Run this right before starting one.", run: siteExportLegacy},
 

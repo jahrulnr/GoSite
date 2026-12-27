@@ -20,6 +20,7 @@ import (
 	"github.com/jahrulnr/gosite/internal/observability/splunklite"
 	"github.com/jahrulnr/gosite/internal/repository/sqlite"
 	"github.com/jahrulnr/gosite/internal/service/cron"
+	"github.com/jahrulnr/gosite/internal/service/doctor"
 	"github.com/jahrulnr/gosite/internal/service/logs"
 	"github.com/jahrulnr/gosite/internal/service/site"
 	"github.com/jahrulnr/gosite/internal/service/ssl"
@@ -38,6 +39,7 @@ type services struct {
 	jobs    *sqlite.JobRepository
 	worker  *job.Worker
 	logs    *logs.Service
+	doctor  *doctor.Service
 	control *control.Client
 	audit   contracts.AuditWriter
 }
@@ -74,6 +76,7 @@ func (c *call) open(repair bool) (*services, error) {
 	s.ssl = ssl.NewService(s.sites, s.jobs, s.nginx, nil, ssl.WithHookBus(s.control))
 	s.cron = cron.NewService(sqlite.NewCronJobRepository(db), s.jobs, s.worker, cron.WithHookBus(s.control))
 	s.logs = logs.NewService(c.cfg.LogsDir(), s.sites)
+	s.doctor = &doctor.Service{Nginx: s.nginx, Sites: s.sites, SSL: s.ssl, Server: s.control.Status, Version: c.cfg.AppVersion}
 	c.svc = s
 	return s, nil
 }

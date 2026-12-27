@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jahrulnr/gosite/internal/infra/nginx"
+	"github.com/jahrulnr/gosite/internal/linediff"
 	"github.com/jahrulnr/gosite/internal/service/logs"
 	"github.com/jahrulnr/gosite/internal/service/site"
 	"github.com/jahrulnr/gosite/internal/service/website"
@@ -57,7 +58,7 @@ func (c *call) changed(verb string, res website.Result) output {
 	c.warnings = append(c.warnings, res.Warnings...)
 	doc := changeDoc{
 		Site: newSiteDoc(res.Site), Reloaded: res.Reloaded, Backups: res.Backups, Repairs: res.Repairs,
-		Diff: diff(res.Before, res.Config),
+		Diff: linediff.Diff(res.Before, res.Config),
 	}
 	doc.Changed = doc.Diff != "" || res.Reloaded
 	return output{data: doc, text: func(w io.Writer) {
